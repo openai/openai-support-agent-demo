@@ -1,348 +1,187 @@
-import { DEVELOPER_PROMPT } from "@/config/constants";
-import { parse } from "partial-json";
-import { handleTool } from "@/lib/tools/tools-handling";
+import type { ResponseStreamEvent } from "openai/resources/responses/responses";
+import type { Annotation } from "@/components/Annotations";
+import { automaticTools, isToolName, toolSchemas } from "@/config/tools-list";
+import { readEvents } from "@/lib/stream";
+import { executeTool } from "@/lib/tools/tools-handling";
 import useConversationStore from "@/stores/useConversationStore";
-import { tools } from "@/lib/tools/tools";
-import { Annotation } from "@/components/Annotations";
-import { functionsMap } from "@/config/functions";
 import useDataStore from "@/stores/useDataStore";
-import { agentTools } from "@/config/tools-list";
 
-export interface ContentItem {
-  type: "input_text" | "output_text" | "refusal" | "output_audio";
-  annotations?: Annotation[];
-  text?: string;
-}
-
-// Message items for storing conversation history matching API shape
-export interface MessageItem {
-  type: "message";
-  role: "user" | "assistant" | "system";
-  id?: string;
-  content: ContentItem[];
-}
-
-// Chat messages to display in chat
 export interface ChatMessage {
   type: "message";
   role: "user" | "agent";
-  id?: string;
-  content: ContentItem[];
+  id: string;
+  content: {
+    type: "input_text" | "output_text";
+    text: string;
+    annotations?: Annotation[];
+  }[];
 }
 
-// Custom items to display in chat
 export interface ToolCallItem {
   type: "tool_call";
-  tool_type: "file_search_call" | "web_search_call" | "function_call";
-  status: "in_progress" | "completed" | "failed" | "searching";
+  tool_type: "file_search_call" | "function_call";
+  status: "in_progress" | "completed" | "failed";
   id: string;
-  name?: string | null;
-  call_id?: string;
-  arguments?: string;
-  parsedArguments?: any;
-  output?: string | null;
+  name?: string;
+  parsedArguments?: unknown;
+  output?: string;
 }
 
 export type Item = ChatMessage | ToolCallItem;
 
-export const handleTurn = async (
-  messages: any[],
-  onMessage: (data: any) => void
-) => {
-  try {
-    // Get response from the API (defined in app/api/turn_response/route.ts)
-    const response = await fetch("/api/turn_response", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: messages,
-        tools: tools,
-      }),
-    });
+const conversation = useConversationStore.getState;
 
-    if (!response.ok) {
-      console.error(`Error: ${response.status} - ${response.statusText}`);
-      return;
-    }
+function updateTool(id: string, changes: Partial<ToolCallItem>) {
+  conversation().setChatMessages(
+    conversation().chatMessages.map((item) =>
+      item.type === "tool_call" && item.id === id
+        ? { ...item, ...changes }
+        : item,
+    ),
+  );
+}
 
-    // Reader for streaming data
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-    let done = false;
-    let buffer = "";
+async function runTurn() {
+  const response = await fetch("/api/turn_response", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: conversation().conversationItems }),
+  });
+  if (!response.ok || !response.body) throw new Error("Response unavailable");
 
-    while (!done) {
-      const { value, done: doneReading } = await reader.read();
-      done = doneReading;
-      const chunkValue = decoder.decode(value);
-      buffer += chunkValue;
-
-      const lines = buffer.split("\n\n");
-      buffer = lines.pop() || "";
-
-      for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const dataStr = line.slice(6);
-          if (dataStr === "[DONE]") {
-            done = true;
-            break;
-          }
-          const data = JSON.parse(dataStr);
-          onMessage(data);
-        }
-      }
-    }
-
-    // Handle any remaining data in buffer
-    if (buffer && buffer.startsWith("data: ")) {
-      const dataStr = buffer.slice(6);
-      if (dataStr !== "[DONE]") {
-        const data = JSON.parse(dataStr);
-        onMessage(data);
-      }
-    }
-  } catch (error) {
-    console.error("Error handling turn:", error);
-  }
-};
-
-export const processMessages = async () => {
   const {
-    chatMessages,
-    conversationItems,
-    recommendedActions,
-    setChatMessages,
-    setConversationItems,
-    setRecommendedActions,
+    addChatMessage,
+    addConversationItem,
     setSuggestedMessage,
-    setAgentTyping,
-    setSuggestedMessageDone,
-  } = useConversationStore.getState();
-
-  const { setRelevantArticlesLoading, setFAQExtracts } =
+    setRecommendedActions,
+  } = conversation();
+  const { setFAQExtracts, setRelevantArticlesLoading } =
     useDataStore.getState();
+  const annotations: Annotation[] = [];
+  let text = "";
+  let completed = false;
+  let followUp = false;
 
-  const allConversationItems = [
-    // Adding developer prompt as first item in the conversation
-    {
-      role: "developer",
-      content: DEVELOPER_PROMPT,
-    },
-    ...conversationItems,
-  ];
-
-  let assistantMessageContent = "";
-  let functionArguments = "";
-
-  await handleTurn(allConversationItems, async ({ event, data }) => {
-    switch (event) {
+  for await (const raw of readEvents(response.body)) {
+    const event: ResponseStreamEvent = raw;
+    switch (event.type) {
       case "response.output_text.delta":
+      case "response.refusal.delta":
       case "response.output_text.annotation.added": {
-        const { delta, item_id, annotation } = data;
-        setAgentTyping(true);
-
-        let partial = "";
-        if (typeof delta === "string") {
-          partial = delta;
-        }
-        assistantMessageContent += partial;
-
-        const message = {
+        if ("delta" in event) text += event.delta;
+        else if (event.annotation?.type === "file_citation")
+          annotations.push(event.annotation);
+        setSuggestedMessage({
           type: "message",
           role: "agent",
-          id: item_id,
+          id: event.item_id,
           content: [
-            {
-              type: "output_text",
-              text: assistantMessageContent,
-              annotations: annotation ? [annotation] : undefined,
-            },
+            { type: "output_text", text, annotations: [...annotations] },
           ],
-        } as ChatMessage;
-        if (annotation) {
-          message.content[0].annotations = [
-            ...(message.content[0].annotations ?? []),
-            annotation,
-          ];
-        }
-        setSuggestedMessage(message);
-        break;
-      }
-
-      case "response.output_text.done": {
-        setSuggestedMessageDone(true);
-        break;
-      }
-
-      case "response.output_item.added": {
-        const { item } = data || {};
-        // New item coming in
-        if (!item || !item.type) {
-          break;
-        }
-
-        // Handle differently depending on the item type
-        switch (item.type) {
-          case "function_call": {
-            functionArguments += item.arguments || "";
-            chatMessages.push({
-              type: "tool_call",
-              tool_type: "function_call",
-              status: "in_progress",
-              id: item.id,
-              name: item.name, // function name,e.g. "get_weather"
-              call_id: item.call_id,
-              arguments: item.arguments || "",
-              parsedArguments: {},
-              output: null,
-            });
-            setChatMessages([...chatMessages]);
-            break;
-          }
-          case "web_search_call": {
-            chatMessages.push({
-              type: "tool_call",
-              tool_type: "web_search_call",
-              status: item.status || "in_progress",
-              id: item.id,
-            });
-            setChatMessages([...chatMessages]);
-            break;
-          }
-          case "file_search_call": {
-            setRelevantArticlesLoading(true);
-            chatMessages.push({
-              type: "tool_call",
-              tool_type: "file_search_call",
-              status: item.status || "in_progress",
-              id: item.id,
-            });
-            setChatMessages([...chatMessages]);
-            break;
-          }
-        }
-        break;
-      }
-
-      case "response.function_call_arguments.delta": {
-        // Streaming arguments delta to show in the chat
-        functionArguments += data.delta || "";
-        let parsedFunctionArguments = {};
-        if (functionArguments.length > 0) {
-          parsedFunctionArguments = parse(functionArguments);
-        }
-
-        const toolCallMessage = chatMessages.find((m) => m.id === data.item_id);
-        if (toolCallMessage && toolCallMessage.type === "tool_call") {
-          toolCallMessage.arguments = functionArguments;
-          try {
-            toolCallMessage.parsedArguments = parsedFunctionArguments;
-          } catch {
-            // partial JSON can fail parse; ignore
-          }
-          setChatMessages([...chatMessages]);
-        }
-        break;
-      }
-
-      case "response.function_call_arguments.done": {
-        // This has the full final arguments string
-        const { item_id, arguments: finalArgs } = data;
-
-        functionArguments = finalArgs;
-
-        // Mark the tool_call as "completed" and parse the final JSON
-        const toolCallMessage = chatMessages.find((m) => m.id === item_id);
-        if (toolCallMessage && toolCallMessage.type === "tool_call") {
-          toolCallMessage.arguments = finalArgs;
-          toolCallMessage.parsedArguments = parse(finalArgs);
-          toolCallMessage.status = "completed";
-          setChatMessages([...chatMessages]);
-
-          if (
-            toolCallMessage.name &&
-            agentTools.includes(toolCallMessage.name)
-          ) {
-            setRecommendedActions([
-              ...recommendedActions.filter(
-                (action) => action.name !== toolCallMessage.name
-              ),
-              {
-                name: toolCallMessage.name as keyof typeof functionsMap,
-                parameters: toolCallMessage.parsedArguments,
-              },
-            ]);
-          }
-        }
-        break;
-      }
-
-      case "response.web_search_call.completed": {
-        const { item_id, output } = data;
-        const toolCallMessage = chatMessages.find((m) => m.id === item_id);
-        if (toolCallMessage && toolCallMessage.type === "tool_call") {
-          toolCallMessage.output = output;
-          toolCallMessage.status = "completed";
-          setChatMessages([...chatMessages]);
-        }
-        break;
-      }
-
-      case "response.file_search_call.completed": {
-        const { item_id } = data;
-        console.log("file search call completed", data);
-        const toolCallMessage = chatMessages.find((m) => m.id === item_id);
-        if (toolCallMessage && toolCallMessage.type === "tool_call") {
-          toolCallMessage.status = "completed";
-          setChatMessages([...chatMessages]);
-        }
-        break;
-      }
-
-      case "response.output_item.done": {
-        // After output item is done, adding tool call ID
-        const { item } = data || {};
-
-        conversationItems.push({
-          ...item,
-          results: undefined,
         });
-
-        if (item.type === "function_call") {
-          const toolCallMessage = chatMessages.find((m) => m.id === item.id);
-          if (toolCallMessage && toolCallMessage.type === "tool_call") {
-            // Handle tool call (execute function)
-            const toolResult = await handleTool(
-              toolCallMessage.name as keyof typeof functionsMap,
-              toolCallMessage.parsedArguments
-            );
-            toolCallMessage.call_id = item.call_id;
-            // Record tool output
-            toolCallMessage.output = JSON.stringify(toolResult);
-            setChatMessages([...chatMessages]);
-            conversationItems.push({
-              type: "function_call_output",
-              call_id: toolCallMessage.call_id,
-              status: "completed",
-              output: JSON.stringify(toolResult),
-            });
-
-            // Create another turn after tool output has been added
-            await processMessages();
-          }
-        }
-
-        if (item.type === "file_search_call") {
-          setFAQExtracts(item.results);
-          setRelevantArticlesLoading(false);
-        }
-
-        setConversationItems([...conversationItems]);
-
         break;
       }
-
-      // Handle other events as needed
+      case "response.output_item.added": {
+        const { item } = event;
+        if (item.type === "file_search_call" || item.type === "function_call") {
+          if (item.type === "file_search_call")
+            setRelevantArticlesLoading(true);
+          addChatMessage({
+            type: "tool_call",
+            tool_type: item.type,
+            id: item.id ?? crypto.randomUUID(),
+            status: "in_progress",
+            name: item.type === "function_call" ? item.name : undefined,
+          });
+        }
+        break;
+      }
+      case "response.output_item.done": {
+        const { item } = event;
+        if (item.type === "file_search_call") {
+          setFAQExtracts(item.results ?? []);
+          setRelevantArticlesLoading(false);
+          updateTool(item.id, {
+            status: item.status === "completed" ? "completed" : "failed",
+          });
+        }
+        if (item.type !== "function_call") break;
+        const { name, call_id } = item;
+        if (!isToolName(name)) throw new Error("Unknown tool");
+        const parameters = toolSchemas[name].parse(JSON.parse(item.arguments));
+        let result: unknown;
+        if (automaticTools.has(name)) {
+          result = await executeTool(name, parameters);
+        } else {
+          setRecommendedActions([
+            ...conversation().recommendedActions.filter((a) => a.name !== name),
+            { name, parameters },
+          ]);
+          result = {
+            response: `${name} is awaiting human confirmation. Do not repeat or claim completion.`,
+          };
+        }
+        const output = JSON.stringify(result);
+        if (item.id)
+          updateTool(item.id, {
+            status: "completed",
+            parsedArguments: parameters,
+            output,
+          });
+        addConversationItem({
+          type: "function_call",
+          name,
+          call_id,
+          arguments: item.arguments,
+        });
+        addConversationItem({ type: "function_call_output", call_id, output });
+        followUp = true;
+        break;
+      }
+      case "response.completed":
+        completed = true;
+        break;
+      case "response.failed":
+      case "response.incomplete":
+      case "error":
+        throw new Error("Response failed");
     }
+  }
+  if (!completed || (!followUp && !text.trim()))
+    throw new Error("Incomplete response");
+  return followUp;
+}
+
+export async function processMessages() {
+  if (conversation().busy) return;
+  useConversationStore.setState({
+    busy: true,
+    error: null,
+    suggestedMessageDone: false,
   });
-};
+  try {
+    // Serialize tool continuations. Only a human-sent response enters history.
+    for (let turn = 0; turn < 8; turn++) {
+      conversation().setSuggestedMessage(null);
+      if (!(await runTurn())) {
+        conversation().setSuggestedMessageDone(true);
+        return;
+      }
+    }
+    throw new Error("Too many tool calls");
+  } catch {
+    useConversationStore.setState({
+      suggestedMessage: null,
+      error:
+        "Could not generate a suggestion. Check your API configuration or try again.",
+      chatMessages: conversation().chatMessages.map((item) =>
+        item.type === "tool_call" && item.status === "in_progress"
+          ? { ...item, status: "failed" }
+          : item,
+      ),
+    });
+  } finally {
+    useDataStore.getState().setRelevantArticlesLoading(false);
+    useConversationStore.setState({ busy: false, agentTyping: false });
+  }
+}

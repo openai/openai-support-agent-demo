@@ -1,5 +1,6 @@
-import { CUSTOMER_DETAILS, DEFAULT_ARTICLES } from "@/config/demoData";
+import type { ResponseFileSearchToolCall } from "openai/resources/responses/responses";
 import { create } from "zustand";
+import { CUSTOMER_DETAILS, DEFAULT_ARTICLES } from "@/config/demoData";
 
 interface CustomerDetails {
   name: string;
@@ -43,7 +44,9 @@ interface DataState {
   relevantArticlesLoading: boolean;
   additionalContext?: ContextItem[] | null;
   setCustomerDetails: (details: CustomerDetails) => void;
-  setFAQExtracts: (searchResults: any[]) => void;
+  setFAQExtracts: (
+    searchResults: NonNullable<ResponseFileSearchToolCall["results"]>,
+  ) => void;
   setAdditionalContext: (context: ContextItem[]) => void;
   setRelevantArticlesLoading: (loading: boolean) => void;
   addContextItem: (item: ContextItem) => void;
@@ -66,25 +69,32 @@ const useDataStore = create<DataState>((set) => ({
   additionalContext: null,
   setCustomerDetails: (details) => set({ customerDetails: details }),
   setFAQExtracts: (searchResults) => {
-    console.log("searchResults", searchResults);
-    const articles = searchResults.map((result) => {
-      const [firstLine, ...rest] = result.text.split("\n");
+    const articles = searchResults.map((result): FAQExtract => {
+      const [firstLine, ...rest] = (result.text ?? "").split("\n");
       const title = firstLine.replaceAll("#", ""); // Remove markdown header syntax
       const content = rest.join("\n");
-      const type = result.attributes.type ?? "knowledge_base";
-      const link = getFileUrl(type, result.attributes.filename ?? "");
+      const type: FAQExtract["type"] =
+        result.attributes?.type === "faq" ? "faq" : "knowledge_base";
+      const link = getFileUrl(
+        type,
+        encodeURIComponent(String(result.attributes?.filename ?? "")),
+      );
       return {
         title,
         content,
         type,
         link,
-        score: result.score,
+        score: result.score ?? 0,
       };
     });
     // Sorting by relevance score and keeping only results with score > 0.5
     const sortedArticles = articles.sort((a, b) => b.score - a.score);
     set({
-      FAQExtracts: sortedArticles.filter((a) => a.score > 0.5),
+      FAQExtracts: sortedArticles.filter(
+        (a, i) =>
+          a.score > 0.5 &&
+          sortedArticles.findIndex((b) => b.link === a.link) === i,
+      ),
     });
   },
   setAdditionalContext: (context) => set({ additionalContext: context }),

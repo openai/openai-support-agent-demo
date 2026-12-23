@@ -26,51 +26,40 @@ Feel free to customize this demo to suit your specific use case.
 
 ## How to use
 
-1. **Set up the OpenAI API:**
+Use Node.js 24 or newer with npm. The demo has no authentication. Run it locally and keep your API key on the server.
 
-   - If you're new to the OpenAI API, [sign up for an account](https://platform.openai.com/signup).
-   - Follow the [Quickstart](https://platform.openai.com/docs/quickstart) to retrieve your API key.
+1. Clone the repository and install the locked dependencies.
 
-2. **Clone the Repository:**
-
-   ```bash
+   ```sh
    git clone https://github.com/openai/openai-support-agent-demo.git
+   cd openai-support-agent-demo
+   npm ci
    ```
 
-3. **Set the OpenAI API key:**
+2. [Create an API key](https://platform.openai.com/docs/quickstart) and set `OPENAI_API_KEY` in your environment or in a local `.env.local` file. See [.env.example](.env.example).
 
-   2 options:
+3. Run `npm run dev` and open [the demo](http://localhost:3000). Chat and function calling work without a vector store.
 
-   - Set the `OPENAI_API_KEY` environment variable [globally in your system](https://platform.openai.com/docs/libraries#create-and-export-an-api-key)
-   - Set the `OPENAI_API_KEY` environment variable in the project: Create a `.env` file at the root of the project and add the following line (see `.env.example` for reference):
+4. To enable file search, open [the initializer](http://localhost:3000/init_vs). It creates a new vector store and uploads the Markdown files from `public/faq` and `public/knowledge_base` to OpenAI. Only include content you intend to upload. Add `VECTOR_STORE_ID=vs_...` to `.env.local` using the returned ID, then restart the server. API and storage charges may apply.
 
-   ```bash
-   OPENAI_API_KEY=<your_api_key>
-   ```
+## Development and testing
 
-4. **Install dependencies:**
+The checks run without an OpenAI API key. The Playwright suite starts the production server and a local OpenAI test server on ports 3123 and 3124. It exercises the SDK, browser flows, and API routes without contacting OpenAI.
 
-   Run in the project root:
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx playwright install --with-deps chromium --only-shell
+npm run test:e2e
+```
 
-   ```bash
-   npm install
-   ```
-
-5. **Run the app:**
-
-   ```bash
-   npm run dev
-   ```
-
-   The app will be available at [`http://localhost:3000`](http://localhost:3000).
-
-6. **Initialize the vector store:**
-
-   Go to [`/init_vs`](http://localhost:3000/init_vs) to create a vector store and initialize it with the knowledge base. Once you have created the vector store, update `config/constants.ts` with your own vector store ID.
+Use `npm run format` to apply Biome fixes. GitHub Actions checks pull requests and pushes to main, including a dependency audit.
 
 ## Demo Flow
 
-To try out the demo, you can ask questions that will trigger a file search.
+With file search enabled, try questions about the knowledge base.
 
 Example questions:
 
@@ -111,11 +100,11 @@ Note that the functions that are executed are just placeholders and are not actu
 To customize this demo you can:
 
 - Edit prompts, initial message and model in `config/constants.ts`
-- Edit available functions in `config/tools-list.ts`
-- Edit functions logic in `config/functions.ts`
+- Edit tool schemas and the list of automatically executed functions in `config/tools-list.ts`
+- Edit the demo API calls in `config/functions.ts`
 - (optional) Edit the demo data in `config/demoData.ts`
 
-You can also customize the endpoints in the `/api` folder to call your own backend or external services.
+You can also customize the endpoints in the `app/api` folder to call your own backend or external services.
 
 If you want to use this code repository as a starting point for your own project in production, please note that this demo is not production-ready and that you would need to implement safety measures such as input guardrails, user authentication, etc.
 

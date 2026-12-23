@@ -1,191 +1,58 @@
-// List of tools available to the agent
-// No need to include the top-level wrapper object as it is added in lib/tools/tools.ts
-// More information on function calling: https://platform.openai.com/docs/guides/function-calling
+import { z } from "zod";
 
-export const toolsList = [
-  {
-    name: "get_order",
-    parameters: {
-      order_id: {
-        type: "string",
-        description: "Order ID to get details for",
-      },
-    },
-  },
-  {
-    name: "get_order_history",
-    parameters: {
-      user_id: {
-        type: "string",
-        description: "User ID to get order history for",
-      },
-    },
-  },
-  {
-    name: "cancel_order",
-    parameters: {
-      order_id: {
-        type: "string",
-        description: "Order ID to cancel",
-      },
-    },
-  },
-  {
-    name: "reset_password",
-    parameters: {
-      user_id: {
-        type: "string",
-        description: "User ID to send password reset email to",
-      },
-    },
-  },
-  {
-    name: "send_replacement",
-    parameters: {
-      product_id: {
-        type: "string",
-        description: "Product ID to send replacement for",
-      },
-      order_id: {
-        type: "string",
-        description: "Order ID to send replacement for",
-      },
-    },
-  },
-  {
-    name: "create_refund",
-    parameters: {
-      order_id: {
-        type: "string",
-        description: "Order ID to create refund for",
-      },
-      amount: {
-        type: "number",
-        description: "Amount to refund",
-      },
-      reason: {
-        type: "string",
-        description: "Reason for refund",
-      },
-    },
-  },
-  {
-    name: "issue_voucher",
-    parameters: {
-      user_id: {
-        type: "string",
-        description: "User ID to issue voucher for",
-      },
-      amount: {
-        type: "number",
-        description: "Amount to issue voucher for",
-      },
-      reason: {
-        type: "string",
-        description: "Reason for issuing voucher",
-      },
-    },
-  },
-  {
-    name: "create_return",
-    parameters: {
-      order_id: {
-        type: "string",
-        description: "Order ID to create return for",
-      },
-      product_ids: {
-        type: "array",
-        description: "Product IDs to create return for",
-        items: {
-          type: "string",
-        },
-      },
-    },
-  },
-  {
-    name: "create_complaint",
-    parameters: {
-      user_id: {
-        type: "string",
-        description: "User ID to create complaint for",
-      },
-      type: {
-        type: "string",
-        description: "Type of complaint",
-        enum: ["product_quality", "order_delay", "delivery_issues", "other"],
-      },
-      details: {
-        type: "string",
-        description: "Details of the complaint",
-      },
-      order_id: {
-        type: "string",
-        description:
-          "Order ID linked to the complaint, N/A if not linked to an order",
-      },
-    },
-  },
-  {
-    name: "create_ticket",
-    parameters: {
-      user_id: {
-        type: "string",
-        description: "User ID to create ticket for",
-      },
-      type: {
-        type: "string",
-        description: "Type of ticket",
-        enum: ["bug_reported", "damaged_product", "other"],
-      },
-      details: {
-        type: "string",
-        description: "Details of the ticket",
-      },
-      order_id: {
-        type: "string",
-        description:
-          "Order ID linked to the ticket, N/A if not linked to an order",
-      },
-    },
-  },
-  {
-    name: "update_info",
-    parameters: {
-      user_id: {
-        type: "string",
-        description: "User ID to update information for",
-      },
-      info: {
-        type: "object",
-        description: "Information to update",
-        properties: {
-          field: {
-            type: "string",
-            description: "Field to update",
-            enum: ["email", "phone", "address", "name"],
-          },
-          value: {
-            type: "string",
-            description: "Value to update",
-          },
-        },
-        additionalProperties: false,
-        required: ["field", "value"],
-      },
-    },
-  },
-  // add more tools as needed
-];
+const id = z.string().regex(/^[\w-]+$/);
+const order_id = id.describe("Order ID");
+const user_id = id.describe("User ID");
+const amount = z.number().positive();
+const reason = z.string().trim().min(1);
+const issue = {
+  user_id,
+  details: z.string().trim().min(1),
+  order_id: z.string().describe("Order ID or N/A if unrelated to an order"),
+};
 
-// Tools that will need to be confirmed by the human representative before execution
-// Ex: "get_order" and "create_ticket" are low-risk so they can be automatically executed
-export const agentTools = [
-  "cancel_order",
-  "reset_password",
-  "send_replacement",
-  "create_refund",
-  "issue_voucher",
-  "create_return",
-  "create_complaint",
-  "update_info",
-];
+// Share the schema between the Responses API and the confirmation form.
+export const toolSchemas = {
+  get_order: z.strictObject({ order_id }),
+  get_order_history: z.strictObject({ user_id }),
+  cancel_order: z.strictObject({ order_id }),
+  reset_password: z.strictObject({ user_id }),
+  send_replacement: z.strictObject({ product_id: id, order_id }),
+  create_refund: z.strictObject({ order_id, amount, reason }),
+  issue_voucher: z.strictObject({ user_id, amount, reason }),
+  create_return: z.strictObject({ order_id, product_ids: z.array(id).min(1) }),
+  create_complaint: z.strictObject({
+    ...issue,
+    type: z.enum([
+      "product_quality",
+      "order_delay",
+      "delivery_issues",
+      "other",
+    ]),
+  }),
+  create_ticket: z.strictObject({
+    ...issue,
+    type: z.enum(["bug_reported", "damaged_product", "other"]),
+  }),
+  update_info: z.strictObject({
+    user_id,
+    info: z.strictObject({
+      field: z.enum(["email", "phone", "address", "name"]),
+      value: z.string().trim().min(1),
+    }),
+  }),
+};
+
+export type ToolName = keyof typeof toolSchemas;
+export type ToolParameters = z.infer<(typeof toolSchemas)[ToolName]>;
+
+export function isToolName(name: string): name is ToolName {
+  return Object.hasOwn(toolSchemas, name);
+}
+
+// Only these low-risk demo operations may run without human confirmation.
+export const automaticTools = new Set<ToolName>([
+  "get_order",
+  "get_order_history",
+  "create_ticket",
+]);

@@ -9,7 +9,7 @@ export async function POST(request: Request) {
         details,
         order_id,
       }),
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error) {
     console.error("Error creating complaint:", error);

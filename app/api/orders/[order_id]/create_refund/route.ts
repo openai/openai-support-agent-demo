@@ -1,9 +1,9 @@
 export async function POST(
   request: Request,
-  { params }: { params: { order_id: string } }
+  { params }: { params: Promise<{ order_id: string }> },
 ) {
   try {
-    const { order_id } = params;
+    const { order_id } = await params;
     const { amount, reason } = await request.json();
     // Simulate refund creation
     return new Response(
@@ -11,7 +11,7 @@ export async function POST(
         message: `Refund of $${amount} for order ${order_id} is processing`,
         reason,
       }),
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error) {
     console.error("Error creating refund:", error);

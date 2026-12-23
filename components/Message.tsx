@@ -1,6 +1,6 @@
-import { ChatMessage } from "@/lib/assistant";
-import React from "react";
+import type React from "react";
 import ReactMarkdown from "react-markdown";
+import type { ChatMessage } from "@/lib/assistant";
 
 interface MessageProps {
   message: ChatMessage;

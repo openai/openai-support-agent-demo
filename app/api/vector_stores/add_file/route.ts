@@ -1,20 +1,18 @@
-import OpenAI from "openai";
+import { z } from "zod";
+import { id, vectorRequest } from "@/lib/vector-store";
 
-const openai = new OpenAI();
-
-export async function POST(request: Request) {
-  const { vectorStoreId, fileId, attributes } = await request.json();
-  console.log(
-    `Adding file ${fileId} with attributes ${JSON.stringify(attributes)}`
+const schema = z.object({
+  vectorStoreId: id,
+  fileId: id,
+  attributes: z
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+    .optional(),
+});
+export function POST(request: Request) {
+  return vectorRequest(request, schema, (openai, input) =>
+    openai.vectorStores.files.createAndPoll(input.vectorStoreId, {
+      file_id: input.fileId,
+      attributes: input.attributes,
+    }),
   );
-  try {
-    const vectorStore = await openai.vectorStores.files.create(vectorStoreId, {
-      file_id: fileId,
-      attributes,
-    });
-    return new Response(JSON.stringify(vectorStore), { status: 200 });
-  } catch (error) {
-    console.error("Error adding file:", error);
-    return new Response("Error adding file", { status: 500 });
-  }
 }

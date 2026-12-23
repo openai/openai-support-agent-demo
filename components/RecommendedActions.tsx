@@ -1,6 +1,5 @@
 import useConversationStore from "@/stores/useConversationStore";
 import Action from "./Action";
-import { ToolName } from "@/lib/tools/tools-handling";
 export default function RecommendedActions() {
   const { recommendedActions } = useConversationStore();
 
@@ -10,11 +9,11 @@ export default function RecommendedActions() {
   };
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       {recommendedActions.map((action) => (
         <Action
           key={action.name}
-          functionName={action.name as ToolName}
+          functionName={action.name}
           name={formatName(action.name)}
           parameters={action.parameters}
         />

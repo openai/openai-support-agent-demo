@@ -1,10 +1,9 @@
-import React from "react";
-
-import { ToolCallItem } from "@/lib/assistant";
 import { BookOpenText, ChevronRight, Clock, Zap } from "lucide-react";
+import React from "react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { coy } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { agentTools } from "@/config/tools-list";
+import { automaticTools, isToolName } from "@/config/tools-list";
+import type { ToolCallItem } from "@/lib/assistant";
 
 interface ToolCallProps {
   toolCall: ToolCallItem;
@@ -22,18 +21,24 @@ function FunctionCall({ toolCall }: ToolCallProps) {
 
   return (
     <div className="w-full mb-4">
-      <div
+      <button
+        type="button"
+        aria-expanded={showDetails}
         className="flex gap-1 items-center justify-end w-full px-4 text-[#ED6A5E]  cursor-pointer"
         onClick={toggleShowDetails}
       >
         <div className="flex gap-2 items-center">
           <Zap size={16} />
           <div className="text-sm font-medium">
-            {toolCall.name && agentTools.includes(toolCall.name)
-              ? `Suggested ${formatName(toolCall.name || "")}`
-              : toolCall.status === "completed"
-              ? `Called ${formatName(toolCall.name || "")}`
-              : `Calling ${formatName(toolCall.name || "")}...`}
+            {toolCall.status === "failed"
+              ? "Tool failed"
+              : toolCall.name &&
+                  isToolName(toolCall.name) &&
+                  !automaticTools.has(toolCall.name)
+                ? `Suggested ${formatName(toolCall.name || "")}`
+                : toolCall.status === "completed"
+                  ? `Called ${formatName(toolCall.name || "")}`
+                  : `Calling ${formatName(toolCall.name || "")}...`}
           </div>
         </div>
 
@@ -44,7 +49,7 @@ function FunctionCall({ toolCall }: ToolCallProps) {
         >
           <ChevronRight size={16} />
         </div>
-      </div>
+      </button>
       {showDetails && (
         <div className="bg-[#fafafa] rounded-xl p-2 mx-2 md:ml-24 mt-4 mb-2">
           <div className="max-h-96 overflow-y-scroll text-xs border-b mx-6 p-2">
@@ -59,7 +64,7 @@ function FunctionCall({ toolCall }: ToolCallProps) {
               language="json"
               style={coy}
             >
-              {JSON.stringify(toolCall.parsedArguments, null, 2)}
+              {JSON.stringify(toolCall.parsedArguments ?? {}, null, 2)}
             </SyntaxHighlighter>
           </div>
           <div className="max-h-96 overflow-y-scroll mx-6 p-2 text-xs">
@@ -95,7 +100,9 @@ function FileSearchCall({ toolCall }: ToolCallProps) {
       <div className="text-sm font-medium mb-0.5">
         {toolCall.status === "completed"
           ? "Searched files"
-          : "Searching files..."}
+          : toolCall.status === "failed"
+            ? "Search failed"
+            : "Searching files..."}
       </div>
     </div>
   );

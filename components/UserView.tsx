@@ -1,8 +1,8 @@
 "use client";
-import React from "react";
-import Chat from "./Chat";
+
+import { type Item, processMessages } from "@/lib/assistant";
 import useConversationStore from "@/stores/useConversationStore";
-import { Item, processMessages } from "@/lib/assistant";
+import Chat from "./Chat";
 
 export default function UserView() {
   const { chatMessages, addConversationItem, addChatMessage } =
@@ -13,11 +13,12 @@ export default function UserView() {
 
     const userItem: Item = {
       type: "message",
-      role: "user",
+      id: crypto.randomUUID(),
+      role: "user" as const,
       content: [{ type: "input_text", text: message.trim() }],
     };
-    const userMessage: any = {
-      role: "user",
+    const userMessage = {
+      role: "user" as const,
       content: message.trim(),
     };
 

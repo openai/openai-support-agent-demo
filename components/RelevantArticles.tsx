@@ -1,6 +1,6 @@
-import useDataStore from "@/stores/useDataStore";
 import { SquareArrowOutUpRight } from "lucide-react";
 import Link from "next/link";
+import useDataStore from "@/stores/useDataStore";
 
 function Article({
   title,
@@ -46,7 +46,7 @@ function ArticleSkeleton() {
 export default function RelevantArticles() {
   const FAQExtracts = useDataStore((s) => s.FAQExtracts);
   const relevantArticlesLoading = useDataStore(
-    (s) => s.relevantArticlesLoading
+    (s) => s.relevantArticlesLoading,
   );
 
   return (
@@ -57,9 +57,9 @@ export default function RelevantArticles() {
           <ArticleSkeleton />
         </>
       ) : (
-        FAQExtracts?.map((article, index) => (
+        FAQExtracts?.map((article) => (
           <Article
-            key={index}
+            key={article.link}
             title={article.title}
             content={article.content}
             type={article.type}

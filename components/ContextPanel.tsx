@@ -1,8 +1,9 @@
 "use client";
-import React from "react";
+
 import CustomerDetails from "./CustomerDetails";
 import RecommendedActions from "./RecommendedActions";
 import RelevantArticles from "./RelevantArticles";
+
 interface ContextPanelProps {
   className?: string;
 }

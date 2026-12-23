@@ -1,19 +1,11 @@
-import OpenAI from "openai";
+import { z } from "zod";
+import { id, vectorRequest } from "@/lib/vector-store";
 
-const openai = new OpenAI();
-
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const vectorStoreId = searchParams.get("vectorStoreId") ?? "";
-  const fileId = searchParams.get("fileId") ?? "";
-  try {
-    const fileContent = await openai.vectorStores.files.retrieve(
-      vectorStoreId,
-      fileId
-    );
-    return new Response(JSON.stringify(fileContent), { status: 200 });
-  } catch (error) {
-    console.error("Error retrieving file:", error);
-    return new Response("Error retrieving file", { status: 500 });
-  }
+const schema = z.object({ vectorStoreId: id, fileId: id });
+export function GET(request: Request) {
+  return vectorRequest(request, schema, (openai, input) =>
+    openai.vectorStores.files.retrieve(input.fileId, {
+      vector_store_id: input.vectorStoreId,
+    }),
+  );
 }

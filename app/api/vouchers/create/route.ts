@@ -6,7 +6,7 @@ export async function POST(request: Request) {
       JSON.stringify({
         message: `Voucher of $${amount} issued to user ${user_id} for: ${reason}`,
       }),
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error) {
     console.error("Error issuing voucher:", error);
