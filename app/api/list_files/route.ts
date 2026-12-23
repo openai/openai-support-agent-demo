@@ -1,16 +1,12 @@
-import { promises as fs } from "fs";
-import path from "path";
+import { listArticles } from "@/lib/articles";
 
 export async function GET(request: Request) {
+  const folder = new URL(request.url).searchParams.get("folder");
   try {
-    const { searchParams } = new URL(request.url);
-    const folder = searchParams.get("folder");
-    const faqDir = path.join(process.cwd(), `public/${folder}`); // path to the faq directory
-    const filesList = await fs.readdir(faqDir);
-    console.log(`Files found in folder ${folder}:`, filesList);
-    return new Response(JSON.stringify(filesList), { status: 200 });
-  } catch (error) {
-    console.error("Error fetching files:", error);
-    return new Response("Error fetching files", { status: 500 });
+    const files = await listArticles(folder);
+    if (!files) return Response.json({ error: "Invalid folder" }, { status: 400 });
+    return Response.json(files);
+  } catch {
+    return Response.json({ error: "Error fetching files" }, { status: 500 });
   }
 }
