@@ -24,51 +24,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm audit --audit-level=high
+      - name: Report available dependency updates
+        run: npm outdated --include=dev || test $? -eq 1
+      - run: npm audit --audit-level=moderate
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:e2e
-
-  # One-time upgrade candidate for review on this PR.
-  refresh:
-    if: github.head_ref == 'codex/support-demo-modernize'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - name: Resolve current releases and review the lockfile
-        run: |
-          npm outdated --package-lock-only --json > "$RUNNER_TEMP/outdated.json" || test $? -eq 1
-          cat "$RUNNER_TEMP/outdated.json"
-          node --input-type=module <<'JS'
-          import fs from "node:fs";
-          import {execFileSync} from "node:child_process";
-          const latest = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/outdated.json","utf8"));
-          const p = JSON.parse(fs.readFileSync("package.json","utf8"));
-          for (const group of [p.dependencies,p.devDependencies]) {
-            for (const key of Object.keys(group)) {
-              if (latest[key]?.latest) group[key]=(key==="@biomejs/biome"?"":"^")+latest[key].latest;
-            }
-          }
-          const parser = execFileSync("npm",["view","postcss-selector-parser","version"],{encoding:"utf8"}).trim();
-          p.overrides={"@tailwindcss/typography":{"postcss-selector-parser":parser}};
-          fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");
-          JS
-          npm install --package-lock-only --ignore-scripts --omit-lockfile-registry-resolved
-          git diff --stat
-          npm outdated --package-lock-only || test $? -eq 1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: updated-manifests
-          retention-days: 1
-          path: |
-            package.json
-            package-lock.json

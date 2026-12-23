@@ -43,7 +43,7 @@ test("sensitive action waits for confirmation, uses edits and recovers from erro
   await order.fill("ORD1002");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText(/Action failed/)).toBeVisible();
-  await order.fill("ORD1002");
+  await expect(order).toHaveValue("ORD1002");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(
     page.getByText("Order ORD1002 cancelled successfully"),
@@ -52,6 +52,13 @@ test("sensitive action waits for confirmation, uses edits and recovers from erro
     "/api/orders/ORD1002/cancel",
     "/api/orders/ORD1002/cancel",
   ]);
+});
+
+test("a missing order produces a follow-up suggestion", async ({ page }) => {
+  await page.goto("/");
+  await send(page, "missing");
+  await expect(page.getByText("Can you check the order ID?")).toBeVisible();
+  await expect(page.getByText("Send now")).toBeVisible();
 });
 
 test("order history runs automatically and stays in the agent view", async ({

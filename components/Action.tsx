@@ -91,7 +91,12 @@ export default function Action({
             Review the values before confirming this action.
           </DialogDescription>
         </DialogHeader>
-        <form action={confirm}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void confirm(new FormData(event.currentTarget));
+          }}
+        >
           <div className="grid gap-4 py-4">
             {Object.entries(parameters).map(([key, value]) => (
               <div key={key} className="flex gap-2 items-center">

@@ -10,7 +10,9 @@ async function request(path: string, body?: object) {
       body: JSON.stringify(body),
     },
   );
-  if (!response.ok) throw new Error("The action could not be completed.");
+  // A missing order is a tool result the model can explain to the customer.
+  if (!response.ok && !(body === undefined && response.status === 404))
+    throw new Error("The action could not be completed.");
   return response.json() as Promise<unknown>;
 }
 

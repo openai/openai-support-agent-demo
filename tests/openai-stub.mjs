@@ -50,6 +50,13 @@ function turn(res, body) {
       name: "get_order",
       arguments: '{"order_id":"ORD1001"}',
     });
+  } else if (prompt === "missing") {
+    tool({
+      type: "function_call",
+      call_id: id,
+      name: "get_order",
+      arguments: '{"order_id":"missing"}',
+    });
   } else if (prompt === "cancel" || prompt === "history") {
     tool({
       type: "function_call",
@@ -85,6 +92,11 @@ function turn(res, body) {
         filename: "returns.md",
       },
     });
+  } else if (
+    last.type === "function_call_output" &&
+    JSON.parse(last.output).error === "Order not found"
+  ) {
+    text("Can you check the order ID?");
   } else if (last.type === "function_call_output") {
     text(
       last.output.includes("ORD1001")
