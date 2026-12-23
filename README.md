@@ -55,7 +55,7 @@ npx playwright install --with-deps chromium --only-shell
 npm run test:e2e
 ```
 
-Use `npm run format` to apply Biome fixes. GitHub Actions checks pull requests and pushes to main, including a dependency audit.
+Use `npm run format` to apply Biome fixes. GitHub Actions checks pull requests and pushes to main, including a dependency audit. CodeQL scans the app and workflows on pull requests, pushes to main, and weekly. Dependency review flags newly introduced vulnerable packages on pull requests.
 
 ## Demo Flow
 
