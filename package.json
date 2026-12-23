@@ -29,7 +29,7 @@
     "openai": "^4.87.3",
     "partial-json": "^0.1.7",
     "react": "^18",
-    "react-dom": "^18",
+    "react-dom": "^19",
     "react-dropzone": "^14.3.8",
     "react-markdown": "^9.0.1",
     "react-syntax-highlighter": "^15.6.1",
@@ -43,7 +43,7 @@
   "devDependencies": {
     "@types/node": "^20.16.10",
     "@types/react": "^18.3.10",
-    "@types/react-dom": "^18",
+    "@types/react-dom": "^19",
     "@types/react-syntax-highlighter": "^15.5.13",
     "eslint": "^9.13.0",
     "eslint-config-next": "^15.0.1",
