@@ -20,6 +20,7 @@ export async function listArticles(folder: unknown, root = process.cwd()) {
 export async function articlePath(filePath: unknown, root = process.cwd()) {
   if (typeof filePath !== "string") return null;
   const [, folder, file] = /^\/public\/([^/]+)\/([^/]+)$/.exec(filePath) ?? [];
-  if (!folder || !(await listArticles(folder, root))?.includes(file)) return null;
+  if (!folder || !(await listArticles(folder, root))?.includes(file))
+    return null;
   return path.join(root, "public", folder, file);
 }

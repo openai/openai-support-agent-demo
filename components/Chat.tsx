@@ -1,12 +1,12 @@
 "use client";
 
+import { PencilIcon, SendIcon } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import ToolCall from "./ToolCall";
-import Message from "./Message";
-import Annotations from "./Annotations";
-import type { Item, ChatMessage } from "@/lib/assistant";
+import type { Item } from "@/lib/assistant";
 import useConversationStore from "@/stores/useConversationStore";
-import { SendIcon, PencilIcon } from "lucide-react";
+import Annotations from "./Annotations";
+import Message from "./Message";
+import ToolCall from "./ToolCall";
 
 interface ChatProps {
   items: Item[];
@@ -53,6 +53,8 @@ function TypingIndicator({ sender }: { sender: "user" | "agent" }) {
 }
 
 export default function Chat({ items, view, onSendMessage }: ChatProps) {
+  const busy = useConversationStore((s) => s.busy);
+  const error = useConversationStore((s) => s.error);
   const itemsEndRef = useRef<HTMLDivElement>(null);
 
   const [inputMessageText, setInputMessageText] = useState("");
@@ -64,20 +66,19 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
   const userTyping = useConversationStore((s) => s.userTyping);
   const agentTyping = useConversationStore((s) => s.agentTyping);
 
-  const suggestedMessage = useConversationStore(
-    (s) => s.suggestedMessage
-  ) as ChatMessage | null;
+  const suggestedMessage = useConversationStore((s) => s.suggestedMessage);
   const setSuggestedMessage = useConversationStore(
-    (s) => s.setSuggestedMessage
+    (s) => s.setSuggestedMessage,
   );
   const suggestedMessageDone = useConversationStore(
-    (s) => s.suggestedMessageDone
+    (s) => s.suggestedMessageDone,
   );
   const composerText = useConversationStore((s) => s.composerText);
   const setComposerText = useConversationStore((s) => s.setComposerText);
 
   useEffect(() => {
-    itemsEndRef.current?.scrollIntoView({ behavior: "instant" });
+    if (items.length || suggestedMessage)
+      itemsEndRef.current?.scrollIntoView({ behavior: "instant" });
   }, [items, suggestedMessage]);
 
   useEffect(() => {
@@ -102,6 +103,7 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
   ]);
 
   const handleSendMessage = useCallback(() => {
+    if (busy) return;
     if (view === "agent") {
       if (!composerText.trim()) return;
       onSendMessage(composerText);
@@ -111,7 +113,14 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
       onSendMessage(inputMessageText);
       setInputMessageText("");
     }
-  }, [view, composerText, inputMessageText, onSendMessage, setComposerText]);
+  }, [
+    busy,
+    view,
+    composerText,
+    inputMessageText,
+    onSendMessage,
+    setComposerText,
+  ]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -120,7 +129,7 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
         handleSendMessage();
       }
     },
-    [handleSendMessage, isComposing]
+    [handleSendMessage, isComposing],
   );
 
   const handleSendNow = useCallback(() => {
@@ -143,8 +152,8 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
     <div className="flex flex-col h-full max-w-[750px] mx-auto">
       {/* Messages */}
       <div className="flex-1 overflow-y-auto min-h-0 md:px-4 pt-4 pb-20">
-        {items.map((item, idx) => (
-          <React.Fragment key={idx}>
+        {items.map((item) => (
+          <React.Fragment key={item.id}>
             {item.type === "tool_call" && view === "agent" ? (
               <ToolCall toolCall={item} />
             ) : item.type === "message" ? (
@@ -152,8 +161,8 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
                 <Message message={item} view={view} />
                 {view === "agent" &&
                   item.content[0]?.annotations &&
-                  item.content[0]?.annotations?.length > 0 && (
-                    <Annotations annotations={item.content[0].annotations!} />
+                  item.content[0].annotations.length > 0 && (
+                    <Annotations annotations={item.content[0].annotations} />
                   )}
               </div>
             ) : null}
@@ -165,24 +174,31 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
           <div className="flex flex-col gap-1 mb-5">
             <Message message={suggestedMessage} view={view} suggestion={true} />
 
-            {suggestedMessageDone ? (
+            {suggestedMessage.content[0]?.annotations?.length ? (
+              <Annotations
+                annotations={suggestedMessage.content[0].annotations}
+              />
+            ) : null}
+            {suggestedMessageDone && !busy ? (
               <div className="flex justify-end text-xs mt-2">
                 <div className="flex flex-col gap-1">
                   <div className="mt-2 flex gap-2">
-                    <div
+                    <button
+                      type="button"
                       onClick={handleSendNow}
                       className="cursor-pointer flex items-center gap-1 px-3 py-1 font-medium rounded-md bg-black text-white hover:bg-zinc-800"
                     >
                       <SendIcon className="w-3 h-3" />
                       Send now
-                    </div>
-                    <div
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleEdit}
                       className="cursor-pointer flex items-center gap-1 px-3 py-1 font-medium rounded-md bg-black text-white hover:bg-zinc-800"
                     >
                       <PencilIcon className="w-3 h-3" />
                       Edit
-                    </div>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -191,9 +207,16 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
         )}
 
         {/* Typing indicators */}
-        {view === "user" && agentTyping && <TypingIndicator sender="agent" />}
+        {view === "user" && (agentTyping || busy) && (
+          <TypingIndicator sender="agent" />
+        )}
         {view === "agent" && userTyping && <TypingIndicator sender="user" />}
 
+        {view === "agent" && error && (
+          <p className="text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        )}
         <div ref={itemsEndRef} />
       </div>
 
@@ -205,7 +228,9 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
               <div className="flex items-end gap-1.5 md:gap-2 pl-4">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <textarea
-                    id="prompt-textarea"
+                    aria-label={
+                      view === "user" ? "Customer message" : "Agent message"
+                    }
                     tabIndex={0}
                     dir="auto"
                     rows={2}
@@ -225,16 +250,24 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
                   />
                 </div>
                 <button
+                  type="button"
+                  aria-label={
+                    view === "user"
+                      ? "Send customer message"
+                      : "Send agent message"
+                  }
                   disabled={
-                    view === "agent"
+                    busy ||
+                    (view === "agent"
                       ? !composerText.trim()
-                      : !inputMessageText.trim()
+                      : !inputMessageText.trim())
                   }
                   data-testid="send-button"
                   className="flex h-8 w-8 items-end justify-center rounded-full bg-black text-white hover:opacity-70 disabled:bg-gray-300 disabled:text-gray-400 transition-colors focus:outline-none"
                   onClick={handleSendMessage}
                 >
                   <svg
+                    aria-hidden="true"
                     xmlns="http://www.w3.org/2000/svg"
                     width="32"
                     height="32"

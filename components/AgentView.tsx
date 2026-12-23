@@ -1,7 +1,9 @@
 "use client";
-import React from "react";
+import { Info } from "lucide-react";
+
+import type { Item } from "@/lib/assistant";
 import useConversationStore from "@/stores/useConversationStore";
-import { Item } from "@/lib/assistant";
+import Chat from "./Chat";
 import ContextPanel from "./ContextPanel";
 import {
   Drawer,
@@ -10,8 +12,6 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "./ui/drawer";
-import { Info } from "lucide-react";
-import Chat from "./Chat";
 
 export default function AgentView() {
   const { chatMessages, addConversationItem, addChatMessage } =
@@ -22,14 +22,16 @@ export default function AgentView() {
 
     const agentItem: Item = {
       type: "message",
+      id: crypto.randomUUID(),
       role: "agent",
       content: [{ type: "input_text", text: message.trim() }],
     };
-    const agentMessage: any = {
-      role: "assistant",
+    const agentMessage = {
+      role: "assistant" as const,
       content: message.trim(),
     };
 
+    useConversationStore.setState({ suggestedMessage: null, error: null });
     addConversationItem(agentMessage);
     addChatMessage(agentItem);
   };
@@ -50,6 +52,7 @@ export default function AgentView() {
       <Drawer>
         <DrawerTrigger asChild>
           <button
+            type="button"
             className="absolute top-4 right-4 md:hidden"
             aria-label="Open Context Panel"
           >

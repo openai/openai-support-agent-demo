@@ -1,21 +1,23 @@
+import type { ResponseInputItem } from "openai/resources/responses/responses";
 import { create } from "zustand";
-import { ChatMessage, Item } from "@/lib/assistant";
-import { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { INITIAL_MESSAGE } from "@/config/constants";
 import { DEFAULT_ACTION } from "@/config/demoData";
+import type { ToolName, ToolParameters } from "@/config/tools-list";
+import type { ChatMessage, Item } from "@/lib/assistant";
 
 export interface Action {
-  name: string;
-  parameters: any;
+  name: ToolName;
+  parameters: ToolParameters;
 }
 
 interface ConversationState {
   // Items displayed in the chat
   chatMessages: Item[];
   // Items sent to the Responses API
-  conversationItems: any[];
+  conversationItems: ResponseInputItem[];
 
-  annotations: any[];
+  busy: boolean;
+  error: string | null;
 
   // Actions suggested by the assistant to the human agent
   recommendedActions: Action[];
@@ -32,14 +34,13 @@ interface ConversationState {
   setAgentTyping: (typing: boolean) => void;
 
   setChatMessages: (items: Item[]) => void;
-  setConversationItems: (messages: any[]) => void;
+  setConversationItems: (messages: ResponseInputItem[]) => void;
   addChatMessage: (item: Item) => void;
-  addConversationItem: (message: ChatCompletionMessageParam) => void;
+  addConversationItem: (message: ResponseInputItem) => void;
   setRecommendedActions: (actions: Action[]) => void;
   setSuggestedMessage: (message: ChatMessage | null) => void;
   setSuggestedMessageDone: (done: boolean) => void;
   removeRecommendedAction: (actionName: string) => void;
-  setAnnotations: (annotations: any[]) => void;
 }
 
 const useConversationStore = create<ConversationState>((set) => ({
@@ -47,11 +48,13 @@ const useConversationStore = create<ConversationState>((set) => ({
     {
       type: "message",
       role: "agent",
+      id: "welcome",
       content: [{ type: "output_text", text: INITIAL_MESSAGE }],
     },
   ],
   conversationItems: [],
-  annotations: [],
+  busy: false,
+  error: null,
   recommendedActions: [DEFAULT_ACTION],
   suggestedMessage: null,
   suggestedMessageDone: false,
@@ -75,10 +78,9 @@ const useConversationStore = create<ConversationState>((set) => ({
   removeRecommendedAction: (actionName) =>
     set((state) => ({
       recommendedActions: state.recommendedActions.filter(
-        (a) => a.name !== actionName
+        (a) => a.name !== actionName,
       ),
     })),
-  setAnnotations: (annotations) => set({ annotations }),
 }));
 
 export default useConversationStore;

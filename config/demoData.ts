@@ -1,5 +1,5 @@
-import { FAQExtract } from "@/stores/useDataStore";
-import { Action } from "@/stores/useConversationStore";
+import type { Action } from "@/stores/useConversationStore";
+import type { FAQExtract } from "@/stores/useDataStore";
 
 export const AGENT_NAME = "Blossom";
 
@@ -16,6 +16,7 @@ export const DEFAULT_ACTION: Action = {
     user_id: CUSTOMER_DETAILS.id,
     type: "other",
     details: "Need more help with the request",
+    order_id: "N/A",
   },
 };
 
@@ -43,7 +44,6 @@ export const DEFAULT_ARTICLES: FAQExtract[] = [
     score: 0.8,
   },
 ];
-
 
 const getDate = (daysAgo: number) => {
   const date = new Date();

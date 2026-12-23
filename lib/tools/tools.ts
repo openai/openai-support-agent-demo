@@ -1,33 +1,15 @@
-import { toolsList } from "../../config/tools-list";
+import type { Tool } from "openai/resources/responses/responses";
+import { z } from "zod";
 import { VECTOR_STORE_ID } from "@/config/constants";
+import { toolSchemas } from "@/config/tools-list";
 
-export const tools = [
-  {
-    type: "file_search",
-    vector_store_ids: [VECTOR_STORE_ID],
+export const tools: Tool[] = Object.entries(toolSchemas).map(
+  ([name, schema]) => {
+    const { $schema, ...parameters } = z.toJSONSchema(schema);
+    return { type: "function", name, parameters, strict: true };
   },
-  // Mapping toolsList into the expected tool definition format
-  ...toolsList.map((tool) => {
-    const toolDef: {
-      type: string;
-      name: string;
-      parameters: any;
-      strict: boolean;
-      description?: string;
-    } = {
-      type: "function",
-      name: tool.name,
-      parameters: {
-        type: "object",
-        properties: { ...tool.parameters },
-        required: Object.keys(tool.parameters),
-        additionalProperties: false,
-      },
-      strict: true,
-    };
-    if ((tool as any).description) {
-      toolDef.description = (tool as any).description;
-    }
-    return toolDef;
-  }),
-];
+);
+
+if (VECTOR_STORE_ID) {
+  tools.push({ type: "file_search", vector_store_ids: [VECTOR_STORE_ID] });
+}

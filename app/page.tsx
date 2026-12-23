@@ -19,6 +19,7 @@ export default function Main() {
           Customer View
         </div>
         <Switch
+          aria-label="Agent view"
           checked={isAgentView}
           onCheckedChange={setIsAgentView}
           className="flex items-center"
