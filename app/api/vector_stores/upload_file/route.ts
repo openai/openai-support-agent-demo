@@ -1,21 +1,21 @@
+import { createReadStream } from "node:fs";
 import OpenAI from "openai";
-const openai = new OpenAI();
-import fs from "fs";
-import path from "path";
-export async function POST(request: Request) {
-  const { filePath } = await request.json();
+import { articlePath } from "@/lib/articles";
 
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
   try {
-    const workingDir = process.cwd();
-    const fileContent = fs.createReadStream(path.join(workingDir, filePath));
-    const file = await openai.files.create({
-      file: fileContent,
+    const file = await articlePath(body?.filePath);
+    if (!file) {
+      return Response.json({ error: "Invalid article" }, { status: 400 });
+    }
+    const openai = new OpenAI();
+    const result = await openai.files.create({
+      file: createReadStream(file),
       purpose: "assistants",
     });
-
-    return new Response(JSON.stringify(file), { status: 200 });
-  } catch (error) {
-    console.error("Error uploading file:", error);
-    return new Response("Error uploading file", { status: 500 });
+    return Response.json(result);
+  } catch {
+    return Response.json({ error: "Error uploading file" }, { status: 500 });
   }
 }

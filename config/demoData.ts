@@ -44,7 +44,6 @@ export const DEFAULT_ARTICLES: FAQExtract[] = [
   },
 ];
 
-export const KB_FOLDERS = ["knowledge_base", "faq"];
 
 const getDate = (daysAgo: number) => {
   const date = new Date();

@@ -1,5 +1,5 @@
 "use client";
-import { KB_FOLDERS } from "@/config/demoData";
+import { KB_FOLDERS } from "@/config/articles";
 import { Copy } from "lucide-react";
 import { useState } from "react";
 
