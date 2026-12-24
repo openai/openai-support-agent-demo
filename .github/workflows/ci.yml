@@ -26,7 +26,6 @@ jobs:
       - run: npm ci
       - name: Report available dependency updates
         run: npm outdated --include=dev || test $? -eq 1
-      - run: npm audit --audit-level=moderate
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
