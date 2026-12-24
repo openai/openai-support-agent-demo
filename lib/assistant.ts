@@ -45,12 +45,19 @@ function updateTool(id: string, changes: Partial<ToolCallItem>) {
   );
 }
 
+class VectorStoreConfigurationError extends Error {}
+
 async function runTurn() {
   const response = await fetch("/api/turn_response", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages: conversation().conversationItems }),
   });
+  if (response.status === 500) {
+    const body = await response.json().catch(() => null);
+    if (body?.code === "invalid_vector_store_id")
+      throw new VectorStoreConfigurationError();
+  }
   if (!response.ok || !response.body) throw new Error("Response unavailable");
 
   const {
@@ -194,11 +201,13 @@ export async function processMessages() {
       }
     }
     throw new Error("Too many tool calls");
-  } catch {
+  } catch (error) {
     useConversationStore.setState({
       suggestedMessage: null,
       error:
-        "Could not generate a suggestion. Check your API configuration or try again.",
+        error instanceof VectorStoreConfigurationError
+          ? "Invalid VECTOR_STORE_ID. Use the vs_ ID from /init_vs or leave it empty to disable file search, then restart the server."
+          : "Could not generate a suggestion. Check your API configuration or try again.",
       chatMessages: conversation().chatMessages.map((item) =>
         item.type === "tool_call" && item.status === "in_progress"
           ? { ...item, status: "failed" }

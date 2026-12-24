@@ -5,6 +5,7 @@ import {
   isToolName,
   toolSchemas,
 } from "../config/tools-list.ts";
+import { toolsForTurn } from "../lib/tools/tools.ts";
 
 test("only explicitly trusted functions run automatically", () => {
   assert.deepEqual([...automaticTools].sort(), [
@@ -65,4 +66,29 @@ test("returns and updates require structured arguments", () => {
       info: { field: "name", value: "Janet" },
     }).success,
   );
+});
+
+test("file search is optional and only uses valid vector store IDs", () => {
+  for (const id of [undefined, ""]) {
+    const tools = toolsForTurn(id);
+    assert.ok(tools?.some((t) => t.type === "function"));
+    assert.ok(tools.every((t) => t.type !== "file_search"));
+  }
+  for (const id of [
+    " ",
+    "vs_",
+    "vs_...",
+    "store",
+    "vs_abc/xyz",
+    "vs_abc ",
+    "<vector_store_id>",
+  ]) {
+    assert.equal(toolsForTurn(id), null);
+  }
+  for (const id of ["vs_test", "vs_aB2-3_4"]) {
+    assert.deepEqual(
+      toolsForTurn(id).filter((t) => t.type === "file_search"),
+      [{ type: "file_search", vector_store_ids: [id] }],
+    );
+  }
 });

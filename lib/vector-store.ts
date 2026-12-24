@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 
+export const vectorStoreId = z.string().regex(/^vs_[\w-]+$/);
 export const id = z.string().regex(/^[\w-]+$/);
 
 export async function vectorRequest<T>(
