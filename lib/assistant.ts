@@ -1,4 +1,8 @@
-import type { ResponseStreamEvent } from "openai/resources/responses/responses";
+import type {
+  ResponseFunctionToolCall,
+  ResponseReasoningItem,
+  ResponseStreamEvent,
+} from "openai/resources/responses/responses";
 import type { Annotation } from "@/components/Annotations";
 import { automaticTools, isToolName, toolSchemas } from "@/config/tools-list";
 import { readEvents } from "@/lib/stream";
@@ -51,7 +55,7 @@ async function runTurn() {
 
   const {
     addChatMessage,
-    addConversationItem,
+    setConversationItems,
     setSuggestedMessage,
     setRecommendedActions,
   } = conversation();
@@ -60,10 +64,12 @@ async function runTurn() {
   const annotations: Annotation[] = [];
   let text = "";
   let completed = false;
-  let followUp = false;
+  const reasoning: ResponseReasoningItem[] = [];
+  let call: ResponseFunctionToolCall | undefined;
 
   for await (const raw of readEvents(response.body)) {
     const event: ResponseStreamEvent = raw;
+    if (completed) throw new Error("Unexpected event after completion");
     switch (event.type) {
       case "response.output_text.delta":
       case "response.refusal.delta":
@@ -105,37 +111,24 @@ async function runTurn() {
             status: item.status === "completed" ? "completed" : "failed",
           });
         }
-        if (item.type !== "function_call") break;
-        const { name, call_id } = item;
-        if (!isToolName(name)) throw new Error("Unknown tool");
-        const parameters = toolSchemas[name].parse(JSON.parse(item.arguments));
-        let result: unknown;
-        if (automaticTools.has(name)) {
-          result = await executeTool(name, parameters);
-        } else {
-          setRecommendedActions([
-            ...conversation().recommendedActions.filter((a) => a.name !== name),
-            { name, parameters },
-          ]);
-          result = {
-            response: `${name} is awaiting human confirmation. Do not repeat or claim completion.`,
-          };
+        if (item.type === "reasoning") {
+          // Keep the completed opaque item for the model, separate from the draft.
+          const { type, id, summary, encrypted_content, status } = item;
+          if (status && status !== "completed")
+            throw new Error("Incomplete reasoning item");
+          reasoning.push({ type, id, summary, encrypted_content, status });
         }
-        const output = JSON.stringify(result);
-        if (item.id)
-          updateTool(item.id, {
-            status: "completed",
-            parsedArguments: parameters,
-            output,
-          });
-        addConversationItem({
-          type: "function_call",
-          name,
-          call_id,
-          arguments: item.arguments,
-        });
-        addConversationItem({ type: "function_call_output", call_id, output });
-        followUp = true;
+        if (item.type === "function_call") {
+          // The server requests one call per turn (parallel_tool_calls: false).
+          if (
+            call ||
+            !item.call_id ||
+            (item.status && item.status !== "completed")
+          ) {
+            throw new Error("Invalid function call sequence");
+          }
+          call = item;
+        }
         break;
       }
       case "response.completed":
@@ -147,9 +140,41 @@ async function runTurn() {
         throw new Error("Response failed");
     }
   }
-  if (!completed || (!followUp && !text.trim()))
+  // An item can finish before its response fails. Defer tool execution and
+  // history changes until the complete stream has been validated.
+  if (!completed || (!call && !text.trim()))
     throw new Error("Incomplete response");
-  return followUp;
+  if (!call) return false;
+
+  const { name, call_id } = call;
+  if (!isToolName(name)) throw new Error("Unknown tool");
+  const parameters = toolSchemas[name].parse(JSON.parse(call.arguments));
+  let result: unknown;
+  if (automaticTools.has(name)) {
+    result = await executeTool(name, parameters);
+  } else {
+    setRecommendedActions([
+      ...conversation().recommendedActions.filter((a) => a.name !== name),
+      { name, parameters },
+    ]);
+    result = {
+      response: `${name} is awaiting human confirmation. Do not repeat or claim completion.`,
+    };
+  }
+  const output = JSON.stringify(result);
+  if (call.id)
+    updateTool(call.id, {
+      status: "completed",
+      parsedArguments: parameters,
+      output,
+    });
+  setConversationItems([
+    ...conversation().conversationItems,
+    ...reasoning,
+    { type: "function_call", name, call_id, arguments: call.arguments },
+    { type: "function_call_output", call_id, output },
+  ]);
+  return true;
 }
 
 export async function processMessages() {

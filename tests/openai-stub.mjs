@@ -36,6 +36,44 @@ function turn(res, body) {
       item: { ...item, id, status: "completed" },
     });
   };
+  if (prompt === "reasoning lookup") {
+    const context = { type: "reasoning", id: "rs_test", summary: [] };
+    emit("response.output_item.added", {
+      item: { ...context, status: "in_progress", encrypted_content: "partial" },
+    });
+    emit("response.output_item.done", {
+      item: {
+        ...context,
+        status: "completed",
+        encrypted_content: "opaque-test-data",
+      },
+    });
+    tool({
+      type: "function_call",
+      call_id: id,
+      name: "get_order_history",
+      arguments: '{"user_id":"cus_28X44"}',
+    });
+    emit("response.completed");
+    return res.end();
+  }
+  if (
+    last.type === "function_call_output" &&
+    body.input[0].content === "reasoning lookup"
+  ) {
+    const [, context, call] = body.input;
+    const preserved =
+      body.input.length === 4 &&
+      context.type === "reasoning" &&
+      context.id === "rs_test" &&
+      context.encrypted_content === "opaque-test-data" &&
+      context.summary?.length === 0 &&
+      call.type === "function_call" &&
+      call.call_id === last.call_id;
+    text(preserved ? "Lookup continued." : "Missing context.");
+    emit("response.completed");
+    return res.end();
+  }
   if (prompt === "interrupt") {
     text("Partial");
     return res.end();

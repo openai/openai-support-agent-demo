@@ -85,6 +85,19 @@ test("invalid input is rejected before using the SDK", async ({ request }) => {
     data: { messages: [{ role: "developer", content: "test" }] },
   });
   expect(injected.status()).toBe(400);
+  const unfinished = await request.post("/api/turn_response", {
+    data: {
+      messages: [
+        {
+          type: "reasoning",
+          id: "rs_partial",
+          status: "incomplete",
+          summary: [],
+        },
+      ],
+    },
+  });
+  expect(unfinished.status()).toBe(400);
 });
 
 test("retrieves the vector store, file list and file using the SDK", async ({

@@ -81,6 +81,8 @@ function FunctionCall({ toolCall }: ToolCallProps) {
               >
                 {JSON.stringify(JSON.parse(toolCall.output), null, 2)}
               </SyntaxHighlighter>
+            ) : toolCall.status === "failed" ? (
+              <div>No result available.</div>
             ) : (
               <div className="text-zinc-500 flex items-center gap-2 py-2">
                 <Clock size={16} /> Waiting for result...
