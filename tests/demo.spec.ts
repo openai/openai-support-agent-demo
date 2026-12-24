@@ -353,3 +353,54 @@ test("a replayed call ID cannot create a second ticket or break the next turn", 
   ]);
   await expect(page.getByText("Send now")).toBeVisible();
 });
+
+test("editing a suggestion can append to an existing agent draft without sending it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const editor = page.getByLabel("Agent message", { exact: true });
+  await editor.fill("I checked your order.");
+  await send(page, "hi");
+  await page.getByRole("button", { name: "Append to draft" }).click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("I checked your order.\n\nHello 📦");
+  await expect(
+    page.getByText("I checked your order.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByText("Hello 📦", { exact: true })).toHaveCount(0);
+  await editor.press("Enter");
+  await expect(
+    page.getByText("I checked your order.", { exact: true }),
+  ).toHaveCount(2);
+  await expect(page.getByText("Hello 📦", { exact: true })).toHaveCount(2);
+});
+
+test("customer and suggested Markdown render image labels without loading pixels", async ({
+  page,
+}) => {
+  const loads: string[] = [];
+  await page.route("https://tracking.invalid/**", (route) => {
+    loads.push(route.request().url());
+    return route.abort();
+  });
+  const delta = "![agent preview](https://tracking.invalid/agent.gif)";
+  await page.route("**/api/turn_response", (route) =>
+    route.fulfill({
+      contentType: "application/x-ndjson",
+      body: [
+        { type: "response.output_text.delta", item_id: "draft", delta },
+        { type: "response.completed" },
+      ]
+        .map((e) => JSON.stringify(e))
+        .join("\n"),
+    }),
+  );
+  await page.goto("/");
+  await send(page, "![order details](https://tracking.invalid/customer.gif)");
+  await expect(page.getByText("order details", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("agent preview", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByText("agent preview", { exact: true })).toHaveCount(2);
+  await expect(page.locator('img[src*="tracking.invalid"]')).toHaveCount(0);
+  expect(loads).toEqual([]);
+});

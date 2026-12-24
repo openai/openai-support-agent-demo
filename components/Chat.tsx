@@ -55,6 +55,7 @@ function TypingIndicator({ sender }: { sender: "user" | "agent" }) {
 export default function Chat({ items, view, onSendMessage }: ChatProps) {
   const busy = useConversationStore((s) => s.busy);
   const error = useConversationStore((s) => s.error);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const itemsEndRef = useRef<HTMLDivElement>(null);
 
   const [inputMessageText, setInputMessageText] = useState("");
@@ -143,10 +144,17 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
   const handleEdit = useCallback(() => {
     if (!suggestedMessage) return;
     const text = suggestedMessage.content[0]?.text ?? "";
-    setComposerText(text);
+    setComposerText(composerText.trim() ? `${composerText}\n\n${text}` : text);
     setSuggestedMessage(null);
     setAgentTyping(false);
-  }, [suggestedMessage, setComposerText, setSuggestedMessage, setAgentTyping]);
+    inputRef.current?.focus();
+  }, [
+    suggestedMessage,
+    composerText,
+    setComposerText,
+    setSuggestedMessage,
+    setAgentTyping,
+  ]);
 
   return (
     <div className="flex flex-col h-full max-w-[750px] mx-auto">
@@ -197,7 +205,7 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
                       className="cursor-pointer flex items-center gap-1 px-3 py-1 font-medium rounded-md bg-black text-white hover:bg-zinc-800"
                     >
                       <PencilIcon className="w-3 h-3" />
-                      Edit
+                      {composerText.trim() ? "Append to draft" : "Edit"}
                     </button>
                   </div>
                 </div>
@@ -228,6 +236,7 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
               <div className="flex items-end gap-1.5 md:gap-2 pl-4">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <textarea
+                    ref={inputRef}
                     aria-label={
                       view === "user" ? "Customer message" : "Agent message"
                     }
