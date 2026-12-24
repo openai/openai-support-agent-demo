@@ -1,18 +1,15 @@
+import { toolSchemas } from "@/config/tools-list";
+import { invalidAction, readAction } from "@/lib/action-request";
+
+const schema = toolSchemas.create_complaint.partial({ order_id: true });
 export async function POST(request: Request) {
-  try {
-    const { user_id, type, details, order_id } = await request.json();
-    // Simulate complaint creation.
-    return new Response(
-      JSON.stringify({
-        message: `Complaint created for user ${user_id}`,
-        type,
-        details,
-        order_id,
-      }),
-      { status: 200 },
-    );
-  } catch (error) {
-    console.error("Error creating complaint:", error);
-    return new Response("Error creating complaint", { status: 500 });
-  }
+  const action = await readAction(request, schema);
+  if (!action) return invalidAction();
+  const { user_id, type, details, order_id } = action;
+  return Response.json({
+    message: `Complaint created for user ${user_id}`,
+    type,
+    details,
+    order_id,
+  });
 }

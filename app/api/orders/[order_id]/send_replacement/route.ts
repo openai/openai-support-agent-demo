@@ -1,19 +1,18 @@
+import { toolSchemas } from "@/config/tools-list";
+import { invalidAction, readAction } from "@/lib/action-request";
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ order_id: string }> },
 ) {
-  try {
-    const { order_id } = await params;
-    const { product_id } = await request.json();
-    // Simulate sending a replacement
-    return new Response(
-      JSON.stringify({
-        message: `Replacement for product ${product_id} in order ${order_id} sent successfully`,
-      }),
-      { status: 200 },
-    );
-  } catch (error) {
-    console.error("Error sending replacement:", error);
-    return new Response("Error sending replacement", { status: 500 });
-  }
+  const action = await readAction(
+    request,
+    toolSchemas.send_replacement,
+    await params,
+  );
+  if (!action) return invalidAction();
+  const { order_id, product_id } = action;
+  return Response.json({
+    message: `Replacement for product ${product_id} in order ${order_id} sent successfully`,
+  });
 }

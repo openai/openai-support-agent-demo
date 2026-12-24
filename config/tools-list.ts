@@ -10,10 +10,13 @@ const reason = z.string().trim().min(1);
 const issue = {
   user_id,
   details: z.string().trim().min(1),
-  order_id: z.string().describe("Order ID or N/A if unrelated to an order"),
+  order_id: z
+    .string()
+    .regex(/^(?:[\w-]+|N\/A)$/)
+    .describe("Order ID or N/A if unrelated to an order"),
 };
 
-// Share the schema between the Responses API and the confirmation form.
+// Use the same validation for tool calls, confirmation forms and demo API routes.
 export const toolSchemas = {
   get_order: z.strictObject({ order_id }),
   get_order_history: z.strictObject({ user_id }),
