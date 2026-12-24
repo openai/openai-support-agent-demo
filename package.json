@@ -9,7 +9,7 @@
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

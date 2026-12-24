@@ -71,7 +71,8 @@ test("returns and updates require structured arguments", () => {
 test("file search is optional and only uses valid vector store IDs", () => {
   for (const id of [undefined, ""]) {
     const tools = toolsForTurn(id);
-    assert.ok(tools?.some((t) => t.type === "function"));
+    assert.ok(tools);
+    assert.ok(tools.some((t) => t.type === "function"));
     assert.ok(tools.every((t) => t.type !== "file_search"));
   }
   for (const id of [
@@ -86,8 +87,10 @@ test("file search is optional and only uses valid vector store IDs", () => {
     assert.equal(toolsForTurn(id), null);
   }
   for (const id of ["vs_test", "vs_aB2-3_4"]) {
+    const tools = toolsForTurn(id);
+    assert.ok(tools);
     assert.deepEqual(
-      toolsForTurn(id).filter((t) => t.type === "file_search"),
+      tools.filter((t) => t.type === "file_search"),
       [{ type: "file_search", vector_store_ids: [id] }],
     );
   }

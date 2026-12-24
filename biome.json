@@ -4,5 +4,8 @@
   "files": { "includes": ["**", "!!package-lock.json", "!!public"] },
   "formatter": { "enabled": true, "indentStyle": "space" },
   "css": { "parser": { "tailwindDirectives": true } },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+  "linter": {
+    "enabled": true,
+    "rules": { "preset": "recommended", "style": { "noCommonJs": "error" } }
+  }
 }

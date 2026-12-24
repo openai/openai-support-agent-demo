@@ -1,20 +1,28 @@
 // Exercise the real SDK, including streaming, multipart uploads and polling.
 // Never send test traffic or credentials outside localhost.
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
+import { text as readText } from "node:stream/consumers";
+import type {
+  ResponseCreateParamsStreaming,
+  ResponseFileSearchToolCall,
+  ResponseFunctionToolCall,
+  ResponseStreamEvent,
+} from "openai/resources/responses/responses";
 
-function respond(res, body) {
+function respond(res: ServerResponse, body: unknown) {
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify(body));
 }
 
-function turn(res, body) {
+function turn(res: ServerResponse, body: ResponseCreateParamsStreaming) {
   if (
     body.model !== "gpt-6.2-sol" ||
     body.reasoning?.effort !== "medium" ||
     !body.stream ||
     body.parallel_tool_calls ||
     !body.instructions ||
-    !body.tools.some(
+    !Array.isArray(body.input) ||
+    !body.tools?.some(
       (t) => t.type === "file_search" && t.vector_store_ids[0] === "vs_test",
     ) ||
     body.tools.some((t) => t.type === "function" && !t.strict)
@@ -22,15 +30,25 @@ function turn(res, body) {
     res.writeHead(400).end();
     return;
   }
-  res.setHeader("Content-Type", "text/event-stream");
-  const emit = (type, data = {}) =>
-    res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
+  const first = body.input[0];
   const last = body.input.at(-1);
-  const prompt = last.content;
+  if (!first || !last) return res.writeHead(400).end();
+  const firstPrompt = "content" in first ? first.content : undefined;
+  const prompt = "content" in last ? last.content : undefined;
+
+  res.setHeader("Content-Type", "text/event-stream");
+  const emit = (
+    type: ResponseStreamEvent["type"],
+    data: Record<string, unknown> = {},
+  ) => res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
   const id = `item_${body.input.length}`;
-  const text = (delta) =>
+  const text = (delta: string) =>
     emit("response.output_text.delta", { item_id: id, delta });
-  const tool = (item) => {
+  const tool = (
+    item:
+      | ResponseFunctionToolCall
+      | Pick<ResponseFileSearchToolCall, "type" | "results">,
+  ) => {
     emit("response.output_item.added", {
       item: { ...item, id, status: "in_progress" },
     });
@@ -39,7 +57,7 @@ function turn(res, body) {
     });
   };
   if (
-    body.input[0].content === "latest order" &&
+    firstPrompt === "latest order" &&
     (prompt === "latest order" || last.type === "function_call_output")
   ) {
     const [, history, ids, lookup, order] = body.input;
@@ -51,7 +69,10 @@ function turn(res, body) {
         arguments: '{"user_id":"user123"}',
       });
     } else if (
-      history.call_id !== ids?.call_id ||
+      history.type !== "function_call" ||
+      ids?.type !== "function_call_output" ||
+      history.call_id !== ids.call_id ||
+      typeof ids.output !== "string" ||
       !JSON.parse(ids.output).includes("ORD1007")
     ) {
       text("Missing order history.");
@@ -63,7 +84,10 @@ function turn(res, body) {
         arguments: '{"order_id":"ORD1007"}',
       });
     } else if (
-      lookup.call_id === order?.call_id &&
+      lookup.type === "function_call" &&
+      order?.type === "function_call_output" &&
+      lookup.call_id === order.call_id &&
+      typeof order.output === "string" &&
       JSON.parse(order.output).id === "ORD1007"
     ) {
       text("Found ORD1007.");
@@ -75,8 +99,7 @@ function turn(res, body) {
   }
   if (
     prompt === "repeat ticket" ||
-    (body.input[0].content === "repeat ticket" &&
-      last.type === "function_call_output")
+    (firstPrompt === "repeat ticket" && last.type === "function_call_output")
   ) {
     tool({
       type: "function_call",
@@ -111,7 +134,7 @@ function turn(res, body) {
   }
   if (
     last.type === "function_call_output" &&
-    body.input[0].content === "reasoning lookup"
+    firstPrompt === "reasoning lookup"
   ) {
     const [, context, call] = body.input;
     const preserved =
@@ -132,7 +155,7 @@ function turn(res, body) {
   }
   if (
     prompt === "repeat" ||
-    (body.input[0].content === "repeat" && last.type === "function_call_output")
+    (firstPrompt === "repeat" && last.type === "function_call_output")
   ) {
     tool({
       type: "function_call",
@@ -184,16 +207,22 @@ function turn(res, body) {
     });
   } else if (
     last.type === "function_call_output" &&
-    JSON.parse(last.output).error === "Order not found"
+    typeof last.output === "string"
   ) {
-    text("Can you check the order ID?");
-  } else if (last.type === "function_call_output") {
-    text(
-      last.output.includes("ORD1001")
-        ? "Your order history is ready."
-        : "Waiting for confirmation.",
-    );
-  } else if (last.role === "assistant") {
+    if (JSON.parse(last.output).error === "Order not found") {
+      text("Can you check the order ID?");
+    } else {
+      text(
+        last.output.includes("ORD1001")
+          ? "Your order history is ready."
+          : "Waiting for confirmation.",
+      );
+    }
+  } else if (
+    "role" in last &&
+    last.role === "assistant" &&
+    typeof prompt === "string"
+  ) {
     text(JSON.parse(prompt).result.message);
   } else if (prompt === "follow up") {
     text(JSON.stringify(body.input));
@@ -206,9 +235,7 @@ function turn(res, body) {
 }
 
 createServer(async (req, res) => {
-  const chunks = [];
-  for await (const part of req) chunks.push(part);
-  const raw = Buffer.concat(chunks).toString();
+  const raw = await readText(req);
   if (req.url === "/health") return res.end("ok");
   if (req.headers.authorization !== "Bearer local-test-only")
     return res.writeHead(401).end();

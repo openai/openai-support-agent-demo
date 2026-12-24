@@ -19,6 +19,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check for JavaScript or CommonJS source files
+        run: |
+          if git ls-files -z | grep -Eiz '\.([cm]?jsx?|cts)$' >/dev/null; then
+            echo "::error::Use TypeScript with ES modules for repository code."
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
