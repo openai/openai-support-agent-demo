@@ -1,9 +1,8 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import { DEVELOPER_PROMPT, MODEL } from "@/config/constants";
+import { toolCallId } from "@/config/tools-list";
 import { toolsForTurn } from "@/lib/tools/tools";
-
-const callId = z.string().regex(/^\S+$/);
 
 const turn = z.object({
   messages: z
@@ -29,12 +28,12 @@ const turn = z.object({
           type: z.literal("function_call"),
           name: z.string(),
           arguments: z.string(),
-          call_id: callId,
+          call_id: toolCallId,
         }),
         z.object({
           type: z.literal("function_call_output"),
           output: z.string(),
-          call_id: callId,
+          call_id: toolCallId,
         }),
       ]),
     )

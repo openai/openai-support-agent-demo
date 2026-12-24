@@ -4,7 +4,12 @@ import type {
   ResponseStreamEvent,
 } from "openai/resources/responses/responses";
 import type { Annotation } from "@/components/Annotations";
-import { automaticTools, isToolName, toolSchemas } from "@/config/tools-list";
+import {
+  automaticTools,
+  isToolName,
+  toolCallId,
+  toolSchemas,
+} from "@/config/tools-list";
 import { readEvents } from "@/lib/stream";
 import { executeTool } from "@/lib/tools/tools-handling";
 import useConversationStore from "@/stores/useConversationStore";
@@ -127,11 +132,7 @@ async function runTurn() {
         }
         if (item.type === "function_call") {
           // The server requests one call per turn (parallel_tool_calls: false).
-          if (
-            call ||
-            !item.call_id ||
-            (item.status && item.status !== "completed")
-          ) {
+          if (call || (item.status && item.status !== "completed")) {
             throw new Error("Invalid function call sequence");
           }
           call = item;
@@ -154,6 +155,14 @@ async function runTurn() {
   if (!call) return false;
 
   const { name, call_id } = call;
+  // Reject replayed IDs before a tool can create a second ticket or corrupt history.
+  if (
+    !toolCallId.safeParse(call_id).success ||
+    conversation().conversationItems.some(
+      (item) => "call_id" in item && item.call_id === call_id,
+    )
+  )
+    throw new Error("Invalid or repeated tool call ID");
   if (!isToolName(name)) throw new Error("Unknown tool");
   const parameters = toolSchemas[name].parse(JSON.parse(call.arguments));
   let result: unknown;

@@ -73,6 +73,21 @@ function turn(res, body) {
     emit("response.completed");
     return res.end();
   }
+  if (
+    prompt === "repeat ticket" ||
+    (body.input[0].content === "repeat ticket" &&
+      last.type === "function_call_output")
+  ) {
+    tool({
+      type: "function_call",
+      call_id: "call_replayed",
+      name: "create_ticket",
+      arguments:
+        '{"user_id":"u1","order_id":"N/A","type":"other","details":"Help"}',
+    });
+    emit("response.completed");
+    return res.end();
+  }
   if (prompt === "reasoning lookup") {
     const context = { type: "reasoning", id: "rs_test", summary: [] };
     emit("response.output_item.added", {

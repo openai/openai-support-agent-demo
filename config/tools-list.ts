@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const toolCallId = z.string().regex(/^\S+$/);
+
 const id = z.string().regex(/^[\w-]+$/);
 const order_id = id.describe("Order ID");
 const user_id = id.describe("User ID");

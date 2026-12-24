@@ -324,3 +324,32 @@ test("a configuration error gives the agent setup guidance without echoing serve
   await expect(page.getByText("Send now")).toBeVisible();
   await expect(alert).toHaveCount(0);
 });
+
+test("a replayed call ID cannot create a second ticket or break the next turn", async ({
+  page,
+}) => {
+  let tickets = 0;
+  await page.route("**/api/tickets/create", (route) => {
+    tickets++;
+    return route.continue();
+  });
+  await page.goto("/");
+  await send(page, "repeat ticket");
+  await expect(page.getByText("Tool failed")).toBeVisible();
+  expect(tickets).toBe(1);
+  const recovery = page.waitForRequest("**/api/turn_response");
+  await send(page, "hi");
+  expect((await recovery).postDataJSON().messages).toEqual([
+    { role: "user", content: "repeat ticket" },
+    expect.objectContaining({
+      type: "function_call",
+      call_id: "call_replayed",
+    }),
+    expect.objectContaining({
+      type: "function_call_output",
+      call_id: "call_replayed",
+    }),
+    { role: "user", content: "hi" },
+  ]);
+  await expect(page.getByText("Send now")).toBeVisible();
+});
