@@ -8,6 +8,7 @@ import { articlePath, listArticles } from "../lib/articles.ts";
 test("all bundled articles can be listed and uploaded", async () => {
   for (const folder of ["knowledge_base", "faq"]) {
     const files = await listArticles(folder);
+    assert.ok(files);
     assert.ok(files.includes("returns.md"));
     for (const file of files) {
       assert.equal(

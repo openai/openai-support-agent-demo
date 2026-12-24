@@ -8,7 +8,7 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure" },
   webServer: [
     {
-      command: "node tests/openai-stub.mjs",
+      command: "node tests/openai-stub.ts",
       url: "http://127.0.0.1:3124/health",
     },
     {

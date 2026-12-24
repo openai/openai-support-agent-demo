@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readEvents } from "../lib/stream.ts";
 
-function bytes(...chunks) {
-  return new ReadableStream({
+function bytes(...chunks: Uint8Array[]) {
+  return new ReadableStream<Uint8Array>({
     start(controller) {
       for (const chunk of chunks) controller.enqueue(chunk);
       controller.close();
@@ -35,7 +35,7 @@ test("invalid JSON fails the turn instead of silently truncating it", async () =
 
 test("leaving a stream early releases the upstream reader", async () => {
   let cancelled = false;
-  const body = new ReadableStream({
+  const body = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode("{}\n"));
     },

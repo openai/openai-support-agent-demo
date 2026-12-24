@@ -44,6 +44,8 @@ Use Node.js 24 or newer with npm. The demo has no authentication. Run it locally
 
 ## Development and testing
 
+Use TypeScript and ES modules throughout the project. Node.js 24 runs the unit tests and local OpenAI test server directly. Use explicit `.ts` extensions for relative imports in code that Node runs directly, and `import type` for types.
+
 The checks run without an OpenAI API key. The Playwright suite starts the production server and a local OpenAI test server on ports 3123 and 3124. It exercises the SDK, browser flows, and API routes without contacting OpenAI.
 
 ```sh
