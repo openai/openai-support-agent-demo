@@ -13,14 +13,39 @@ permissions:
 
 jobs:
   dependencies:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Audit the entire lockfile
+        run: npm audit --package-lock-only --audit-level=moderate
+      - name: Check GitHub dependency review availability
+        if: github.event_name == 'pull_request'
+        id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=$(curl -sS -o "$RUNNER_TEMP/graph.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE...$HEAD")
+          if [[ "$status" == 200 ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$status" == 403 ]] && jq -e '.message == "Forbidden"' "$RUNNER_TEMP/graph.json" >/dev/null; then
+            echo "::warning::GitHub denied dependency review. Check dependency graph settings. The npm lockfile audit passed."
+          else
+            echo "::error::Unexpected dependency review response ($status)"
+            exit 1
+          fi
+      - if: steps.graph.outputs.available == 'true'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
 
