@@ -13,6 +13,14 @@ const Message: React.FC<MessageProps> = ({
   view,
   suggestion = false,
 }) => {
+  // Chat Markdown can come from a customer or a model. Never fetch embedded images.
+  const body = (
+    <ReactMarkdown
+      components={{ img: ({ alt }) => <span>{alt || "[Image]"}</span> }}
+    >
+      {message.content[0].text}
+    </ReactMarkdown>
+  );
   return (
     <div className="text-sm">
       {(message.role === "user" && view === "user") ||
@@ -26,13 +34,7 @@ const Message: React.FC<MessageProps> = ({
                   : ""
               }`}
             >
-              <div>
-                <div>
-                  <ReactMarkdown>
-                    {message.content[0].text as string}
-                  </ReactMarkdown>
-                </div>
-              </div>
+              {body}
             </div>
           </div>
         </div>
@@ -40,11 +42,7 @@ const Message: React.FC<MessageProps> = ({
         <div className="flex flex-col">
           <div className="flex">
             <div className="mr-4 rounded-[16px] rounded-bl-[4px] px-4 py-2 md:mr-24 text-zinc-900 bg-[#ECECF1] font-light">
-              <div>
-                <ReactMarkdown>
-                  {message.content[0].text as string}
-                </ReactMarkdown>
-              </div>
+              {body}
             </div>
           </div>
         </div>
