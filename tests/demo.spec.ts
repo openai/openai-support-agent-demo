@@ -71,6 +71,52 @@ test("order history runs automatically and stays in the agent view", async ({
   await expect(page.getByText(/ORD1001/)).toHaveCount(1);
 });
 
+test("highlighted tool results render untrusted data as text", async ({
+  page,
+}) => {
+  const payload = '</code><img src=x onerror="window.injected=true"> & 📦';
+  await page.route("**/order_history", (route) =>
+    route.fulfill({ json: [payload] }),
+  );
+  await page.goto("/");
+  await send(page, "history");
+  await page.getByRole("button", { name: "Called get order history" }).click();
+  const blocks = page.locator("pre code");
+  await expect(blocks).toHaveCount(2);
+  await expect(blocks.first().locator(".property")).toHaveText('"user_id"');
+  await expect(blocks.last().locator(".string")).toHaveText(
+    JSON.stringify(payload),
+  );
+  await expect(page.locator("img[src=x]")).toHaveCount(0);
+  expect(JSON.parse(await blocks.last().innerText())).toEqual([payload]);
+});
+
+test("dismissing a confirmation with Escape restores focus without executing", async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route("**/cancel", (route) => {
+    requests++;
+    return route.abort();
+  });
+  await page.goto("/");
+  await send(page, "cancel");
+  const trigger = page.getByRole("button", {
+    name: "Cancel order",
+    exact: true,
+  });
+  await expect(trigger).toBeEnabled();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("order_id")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(requests).toBe(0);
+});
+
 test("search results link to the right article and display citations", async ({
   page,
 }) => {
