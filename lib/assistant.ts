@@ -7,6 +7,7 @@ import type { Annotation } from "@/components/Annotations";
 import {
   automaticTools,
   isToolName,
+  type ToolParameters,
   toolCallId,
   toolSchemas,
 } from "@/config/tools-list";
@@ -29,7 +30,7 @@ export interface ChatMessage {
 export interface ToolCallItem {
   type: "tool_call";
   tool_type: "file_search_call" | "function_call";
-  status: "in_progress" | "completed" | "failed";
+  status: "in_progress" | "completed" | "failed" | "approved";
   id: string;
   name?: string;
   parsedArguments?: unknown;
@@ -164,18 +165,18 @@ async function runTurn() {
   )
     throw new Error("Invalid or repeated tool call ID");
   if (!isToolName(name)) throw new Error("Unknown tool");
-  const parameters = toolSchemas[name].parse(JSON.parse(call.arguments));
+  const input: unknown = JSON.parse(call.arguments);
+  let parameters: ToolParameters;
   let result: unknown;
   if (automaticTools.has(name)) {
-    result = await executeTool(name, parameters);
+    ({ parameters, result } = await executeTool(name, input));
   } else {
+    parameters = toolSchemas[name].parse(input);
     setRecommendedActions([
       ...conversation().recommendedActions.filter((a) => a.name !== name),
       { name, parameters },
     ]);
-    result = {
-      response: `${name} is awaiting human confirmation. Do not repeat or claim completion.`,
-    };
+    result = { status: "pending_approval" };
   }
   const output = JSON.stringify(result);
   if (call.id)

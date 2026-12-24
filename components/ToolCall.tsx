@@ -24,14 +24,19 @@ interface ToolCallProps {
   toolCall: ToolCallItem;
 }
 
+function functionLabel({ name = "", status }: ToolCallItem) {
+  const label = name.replaceAll("_", " ").replaceAll("-", " ");
+  if (status === "failed") return "Tool failed";
+  if (status === "approved") return `Approved ${label}`;
+  if (isToolName(name) && !automaticTools.has(name))
+    return `Suggested ${label}`;
+  return status === "completed" ? `Called ${label}` : `Calling ${label}...`;
+}
+
 function FunctionCall({ toolCall }: ToolCallProps) {
   const [showDetails, setShowDetails] = React.useState(false);
   const toggleShowDetails = () => {
     setShowDetails(!showDetails);
-  };
-
-  const formatName = (name: string) => {
-    return name.replace(/_/g, " ").replace("-", " ");
   };
 
   return (
@@ -44,17 +49,7 @@ function FunctionCall({ toolCall }: ToolCallProps) {
       >
         <div className="flex gap-2 items-center">
           <Zap size={16} />
-          <div className="text-sm font-medium">
-            {toolCall.status === "failed"
-              ? "Tool failed"
-              : toolCall.name &&
-                  isToolName(toolCall.name) &&
-                  !automaticTools.has(toolCall.name)
-                ? `Suggested ${formatName(toolCall.name || "")}`
-                : toolCall.status === "completed"
-                  ? `Called ${formatName(toolCall.name || "")}`
-                  : `Calling ${formatName(toolCall.name || "")}...`}
-          </div>
+          <div className="text-sm font-medium">{functionLabel(toolCall)}</div>
         </div>
 
         <div

@@ -72,7 +72,31 @@ test("sensitive action waits for confirmation, uses edits and recovers from erro
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText(/Action failed/)).toBeVisible();
   await expect(order).toHaveValue("ORD1002");
+  const continuation = page.waitForRequest("**/api/turn_response");
   await page.getByRole("button", { name: "Confirm" }).click();
+  const { messages } = (await continuation).postDataJSON();
+  const [, proposal, pending, sent, execution, outcome] = messages;
+  expect(messages).toHaveLength(6);
+  expect(JSON.parse(proposal.arguments)).toEqual({ order_id: "ORD1001" });
+  expect(JSON.parse(pending.output)).toEqual({ status: "pending_approval" });
+  expect(sent).toEqual({
+    role: "assistant",
+    content: "Waiting for confirmation.",
+  });
+  expect(execution).toMatchObject({
+    type: "function_call",
+    name: "cancel_order",
+  });
+  expect(execution.call_id).not.toBe(proposal.call_id);
+  expect(JSON.parse(execution.arguments)).toEqual({ order_id: "ORD1002" });
+  expect(outcome).toMatchObject({
+    type: "function_call_output",
+    call_id: execution.call_id,
+  });
+  expect(JSON.parse(outcome.output)).toEqual({
+    status: "approved",
+    result: { message: "Order ORD1002 cancelled successfully" },
+  });
   await expect(
     page.getByText("Order ORD1002 cancelled successfully"),
   ).toBeVisible();
@@ -80,6 +104,55 @@ test("sensitive action waits for confirmation, uses edits and recovers from erro
     "/api/orders/ORD1002/cancel",
     "/api/orders/ORD1002/cancel",
   ]);
+});
+
+test("the agent can verify an approved action even if drafting fails", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await send(page, "cancel");
+  await expect(page.getByRole("button", { name: "Send now" })).toBeVisible();
+  await page.route("**/api/turn_response", (route) =>
+    route.fulfill({ status: 502 }),
+  );
+  const action = page.getByRole("button", {
+    name: "Cancel order",
+    exact: true,
+  });
+  await action.click();
+  await page.getByLabel("order_id").fill("ORD1002");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText(/Could not generate a suggestion/)).toBeVisible();
+  await expect(action).toHaveCount(0);
+  await page.getByRole("button", { name: "Approved cancel order" }).click();
+  const blocks = page.locator("pre code");
+  await expect(blocks).toHaveCount(2);
+  expect(JSON.parse(await blocks.first().innerText())).toEqual({
+    order_id: "ORD1002",
+  });
+  expect(JSON.parse(await blocks.last().innerText()).result.message).toBe(
+    "Order ORD1002 cancelled successfully",
+  );
+});
+
+test("a manual ticket reports the submitted values without a pending proposal", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create ticket" }).click();
+  await page.getByLabel("details").fill("  Checkout freezes  ");
+  const continuation = page.waitForRequest("**/api/turn_response");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  const { messages } = (await continuation).postDataJSON();
+  expect(messages).toHaveLength(2);
+  expect(messages[0].name).toBe("create_ticket");
+  expect(JSON.parse(messages[0].arguments).details).toBe("Checkout freezes");
+  expect(JSON.parse(messages[1].output).result.details).toBe(
+    "Checkout freezes",
+  );
+  await expect(
+    page.getByText("Ticket created for user cus_28X44"),
+  ).toBeVisible();
 });
 
 test("a missing order produces a follow-up suggestion", async ({ page }) => {
@@ -97,6 +170,10 @@ test("order history runs automatically and stays in the agent view", async ({
   await expect(page.getByText("Your order history is ready.")).toBeVisible();
   await page.getByRole("button", { name: "Called get order history" }).click();
   await expect(page.getByText(/ORD1001/)).toHaveCount(1);
+  const history = JSON.parse(await page.locator("pre code").last().innerText());
+  await expect(page.getByText("# Orders").locator("..")).toHaveText(
+    `# Orders${history.length}`,
+  );
 });
 
 test("highlighted tool results render untrusted data as text", async ({

@@ -67,6 +67,7 @@ test("invalid input is rejected before using the SDK", async ({ request }) => {
     "vector_stores/get_file?fileId=file_test&vectorStoreId=bad",
     "vector_stores/retrieve_store?vector_store_id=vs_",
     "vector_stores/list_files?vectorStoreId=wrong",
+    "vector_stores/list_files?vectorStoreId=vs_test&after=bad%26cursor",
   ]) {
     expect((await request.get(`/api/${path}`)).status()).toBe(400);
   }
@@ -117,7 +118,19 @@ test("retrieves the vector store, file list and file using the SDK", async ({
   const files = await request.get(
     "/api/vector_stores/list_files?vectorStoreId=vs_test",
   );
-  expect(await files.json()).toMatchObject({ data: [] });
+  const first = await files.json();
+  expect(first).toMatchObject({
+    data: [{ id: "file_first" }],
+    has_more: true,
+    last_id: "file_first",
+  });
+  const next = await request.get("/api/vector_stores/list_files", {
+    params: { vectorStoreId: "vs_test", after: first.last_id },
+  });
+  expect(await next.json()).toMatchObject({
+    data: [{ id: "file_test" }],
+    has_more: false,
+  });
   const file = await request.get(
     "/api/vector_stores/get_file?vectorStoreId=vs_test&fileId=file_test",
   );

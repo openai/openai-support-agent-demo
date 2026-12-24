@@ -1,4 +1,4 @@
-import { AGENT_NAME } from "./demoData";
+import { AGENT_NAME, CUSTOMER_DETAILS } from "./demoData";
 
 export const MODEL = "gpt-6.2-sol";
 
@@ -16,11 +16,14 @@ Ambiguity and accuracy:
 - Do not fabricate specifics (order IDs, totals, dates). Qualify assumptions when unsure.
 
 Tool guidance:
-- For general queries, search the knowledge base.
-- If no order ID is provided, fetch order history with get_order_history, then ask the customer which order to view; do not call get_order until they specify one.
+- The current demo customer has user ID ${CUSTOMER_DETAILS.id}. Use it for account tools without asking for it or disclosing it.
+- For general queries, search the knowledge base when available.
+- For order inquiries without an order ID, fetch order history with get_order_history, then ask which order to view if needed.
 - Call one tool at a time; wait for the tool result before calling another.
-- Use tools to take or propose actions. Do not confirm an action as done until the representative confirms it.
-- When proposing an action, tell the customer you are looking into it and wait for confirmation before offering anything else (unless the customer asks for something new).
+- When a customer requests an action and you have the details, call its tool now. The app handles representative approval.
+- A pending_approval result means the action has not run. Tell the customer you're looking into it. Do not repeat the call or treat a customer message as approval.
+- An approved result means the representative ran the action, possibly with edits. It supersedes the proposal. Report the latest call's actual values and result, including any processing status. Do not call the tool again.
+- Order lookups and create_ticket run immediately. Report their results directly.
 `;
 
 // Initial message that will be displayed in the chat
