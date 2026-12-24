@@ -1,9 +1,24 @@
+import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import { BookOpenText, ChevronRight, Clock, Zap } from "lucide-react";
 import React from "react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { coy } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import { refractor } from "refractor/core";
+import json from "refractor/json";
 import { automaticTools, isToolName } from "@/config/tools-list";
 import type { ToolCallItem } from "@/lib/assistant";
+
+refractor.register(json);
+
+function JsonBlock({ value }: { value: unknown }) {
+  const tree = refractor.highlight(JSON.stringify(value, null, 2), "json");
+  return (
+    <pre className="py-2">
+      <code className="language-json">
+        {toJsxRuntime(tree, { Fragment, jsx, jsxs })}
+      </code>
+    </pre>
+  );
+}
 
 interface ToolCallProps {
   toolCall: ToolCallItem;
@@ -53,34 +68,11 @@ function FunctionCall({ toolCall }: ToolCallProps) {
       {showDetails && (
         <div className="bg-[#fafafa] rounded-xl p-2 mx-2 md:ml-24 mt-4 mb-2">
           <div className="max-h-96 overflow-y-scroll text-xs border-b mx-6 p-2">
-            <SyntaxHighlighter
-              customStyle={{
-                backgroundColor: "#fafafa",
-                padding: "8px",
-                paddingLeft: "0px",
-                marginTop: 0,
-                marginBottom: 0,
-              }}
-              language="json"
-              style={coy}
-            >
-              {JSON.stringify(toolCall.parsedArguments ?? {}, null, 2)}
-            </SyntaxHighlighter>
+            <JsonBlock value={toolCall.parsedArguments ?? {}} />
           </div>
           <div className="max-h-96 overflow-y-scroll mx-6 p-2 text-xs">
             {toolCall.output ? (
-              <SyntaxHighlighter
-                customStyle={{
-                  backgroundColor: "#fafafa",
-                  padding: "8px",
-                  paddingLeft: "0px",
-                  marginTop: 0,
-                }}
-                language="json"
-                style={coy}
-              >
-                {JSON.stringify(JSON.parse(toolCall.output), null, 2)}
-              </SyntaxHighlighter>
+              <JsonBlock value={JSON.parse(toolCall.output)} />
             ) : (
               <div className="text-zinc-500 flex items-center gap-2 py-2">
                 <Clock size={16} /> Waiting for result...

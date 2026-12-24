@@ -23,7 +23,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --strict-peer-deps --ignore-scripts
+      - name: Check dependency relationships
+        run: npm ls --all --package-lock-only > /dev/null
       - name: Report available dependency updates
         run: npm outdated --include=dev || test $? -eq 1
       - run: npm run lint
