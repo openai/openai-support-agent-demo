@@ -14,39 +14,18 @@ interface ChatProps {
   onSendMessage: (message: string) => void;
 }
 
-function TypingIndicatorDot({
-  delay,
-  color,
-}: {
-  delay: string;
-  color: string;
-}) {
+function TypingIndicator({ sender }: { sender: "Customer" | "Agent" }) {
   return (
-    <span
-      className={`w-1 h-1 rounded-full animate-bounce ${color}`}
-      style={{ animationDelay: delay }}
-    />
-  );
-}
-
-function TypingIndicator({ sender }: { sender: "user" | "agent" }) {
-  const color = sender === "user" ? "bg-zinc-900" : "bg-white";
-  return (
-    <div
-      className={`flex mb-5 ${
-        sender === "user" ? "justify-start" : "justify-end"
-      }`}
-    >
-      <div
-        className={`flex gap-1 items-center rounded-[16px] px-4 py-3 ${
-          sender === "user"
-            ? "text-zinc-900 bg-[#ECECF1] mr-4 md:mr-24 rounded-bl-[4px]"
-            : "bg-black text-white ml-4 md:ml-24 rounded-br-[4px]"
-        }`}
-      >
-        <TypingIndicatorDot delay="0s" color={color} />
-        <TypingIndicatorDot delay="0.2s" color={color} />
-        <TypingIndicatorDot delay="0.4s" color={color} />
+    <div className="mb-5 w-fit rounded-[16px] rounded-bl-[4px] bg-[#ECECF1] px-4 py-3">
+      <div role="status" className="flex gap-1">
+        <span className="sr-only">{sender} is typing</span>
+        {[0, 0.2, 0.4].map((delay) => (
+          <span
+            key={delay}
+            className="h-1 w-1 animate-bounce rounded-full bg-zinc-900"
+            style={{ animationDelay: `${delay}s` }}
+          />
+        ))}
       </div>
     </div>
   );
@@ -216,9 +195,11 @@ export default function Chat({ items, view, onSendMessage }: ChatProps) {
 
         {/* Typing indicators */}
         {view === "user" && (agentTyping || busy) && (
-          <TypingIndicator sender="agent" />
+          <TypingIndicator sender="Agent" />
         )}
-        {view === "agent" && userTyping && <TypingIndicator sender="user" />}
+        {view === "agent" && userTyping && (
+          <TypingIndicator sender="Customer" />
+        )}
 
         {view === "agent" && error && (
           <p className="text-sm text-red-700" role="alert">
