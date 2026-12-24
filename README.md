@@ -40,7 +40,7 @@ Use Node.js 24 or newer with npm. The demo has no authentication. Run it locally
 
 3. Run `npm run dev` and open [the demo](http://localhost:3000). Chat and function calling work without a vector store.
 
-4. To enable file search, open [the initializer](http://localhost:3000/init_vs). It creates a new vector store and uploads the Markdown files from `public/faq` and `public/knowledge_base` to OpenAI. Only include content you intend to upload. Add `VECTOR_STORE_ID=vs_...` to `.env.local` using the returned ID, then restart the server. API and storage charges may apply.
+4. To enable file search, open [the initializer](http://localhost:3000/init_vs). It creates a new vector store and uploads the Markdown files from `public/faq` and `public/knowledge_base` to OpenAI. Only include content you intend to upload. Set `VECTOR_STORE_ID` in `.env.local` to the returned ID (including its `vs_` prefix), then restart the server. Leave it empty to disable file search. API and storage charges may apply.
 
 ## Development and testing
 

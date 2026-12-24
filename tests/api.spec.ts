@@ -64,6 +64,9 @@ test("invalid input is rejected before using the SDK", async ({ request }) => {
     "vector_stores/get_file?fileId=file_test",
     "vector_stores/retrieve_store",
     "vector_stores/list_files",
+    "vector_stores/get_file?fileId=file_test&vectorStoreId=bad",
+    "vector_stores/retrieve_store?vector_store_id=vs_",
+    "vector_stores/list_files?vectorStoreId=wrong",
   ]) {
     expect((await request.get(`/api/${path}`)).status()).toBe(400);
   }
@@ -77,6 +80,10 @@ test("invalid input is rejected before using the SDK", async ({ request }) => {
       400,
     );
   }
+  const invalidStore = await request.post("/api/vector_stores/add_file", {
+    data: { vectorStoreId: "bad", fileId: "file_test" },
+  });
+  expect(invalidStore.status()).toBe(400);
   const bad = await request.post("/api/vector_stores/upload_file", {
     data: { filePath: "/public/faq/../../.env" },
   });
@@ -118,4 +125,37 @@ test("retrieves the vector store, file list and file using the SDK", async ({
     id: "file_test",
     status: "completed",
   });
+});
+
+test("rejects incomplete, mismatched and repeated tool pairs before the SDK", async ({
+  request,
+}) => {
+  const user = { role: "user", content: "Find my latest order" };
+  const call = {
+    type: "function_call",
+    name: "get_order",
+    arguments: '{"order_id":"ORD1007"}',
+    call_id: "a",
+  };
+  const output = { type: "function_call_output", call_id: "a", output: "{}" };
+  for (const suffix of [
+    [call],
+    [output],
+    [output, call],
+    [call, { ...output, call_id: "b" }],
+    [call, user, output],
+    [call, output, output],
+    [call, output, call, output],
+    [call, output, { ...call, call_id: "b" }],
+    [
+      { ...call, call_id: " " },
+      { ...output, call_id: " " },
+    ],
+  ]) {
+    const response = await request.post("/api/turn_response", {
+      data: { messages: [user, ...suffix] },
+    });
+    expect(response.status(), JSON.stringify(suffix)).toBe(400);
+    expect(await response.json()).toEqual({ error: "Invalid conversation" });
+  }
 });

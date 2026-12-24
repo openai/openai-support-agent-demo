@@ -1,7 +1,8 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import { DEVELOPER_PROMPT, MODEL } from "@/config/constants";
-import { tools } from "@/lib/tools/tools";
+import { toolCallId } from "@/config/tools-list";
+import { toolsForTurn } from "@/lib/tools/tools";
 
 const turn = z.object({
   messages: z
@@ -27,22 +28,48 @@ const turn = z.object({
           type: z.literal("function_call"),
           name: z.string(),
           arguments: z.string(),
-          call_id: z.string(),
+          call_id: toolCallId,
         }),
         z.object({
           type: z.literal("function_call_output"),
           output: z.string(),
-          call_id: z.string(),
+          call_id: toolCallId,
         }),
       ]),
     )
-    .min(1),
+    .min(1)
+    .refine((messages) => {
+      // The demo requests one tool at a time. Only replay complete, unique pairs.
+      const seen = new Set<string>();
+      let pending: string | undefined;
+      for (const item of messages) {
+        if ("type" in item && item.type === "function_call_output") {
+          if (item.call_id !== pending) return false;
+          pending = undefined;
+          continue;
+        }
+        if (pending !== undefined) return false;
+        if ("type" in item && item.type === "function_call") {
+          if (seen.has(item.call_id)) return false;
+          pending = item.call_id;
+          seen.add(pending);
+        }
+      }
+      return pending === undefined;
+    }),
 });
 
 export async function POST(request: Request) {
   const parsed = turn.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return Response.json({ error: "Invalid conversation" }, { status: 400 });
+
+  const tools = toolsForTurn(process.env.VECTOR_STORE_ID);
+  if (!tools)
+    return Response.json(
+      { error: "Invalid VECTOR_STORE_ID", code: "invalid_vector_store_id" },
+      { status: 500 },
+    );
 
   try {
     const openai = new OpenAI();

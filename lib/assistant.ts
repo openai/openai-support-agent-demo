@@ -4,7 +4,12 @@ import type {
   ResponseStreamEvent,
 } from "openai/resources/responses/responses";
 import type { Annotation } from "@/components/Annotations";
-import { automaticTools, isToolName, toolSchemas } from "@/config/tools-list";
+import {
+  automaticTools,
+  isToolName,
+  toolCallId,
+  toolSchemas,
+} from "@/config/tools-list";
 import { readEvents } from "@/lib/stream";
 import { executeTool } from "@/lib/tools/tools-handling";
 import useConversationStore from "@/stores/useConversationStore";
@@ -45,12 +50,19 @@ function updateTool(id: string, changes: Partial<ToolCallItem>) {
   );
 }
 
+class VectorStoreConfigurationError extends Error {}
+
 async function runTurn() {
   const response = await fetch("/api/turn_response", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages: conversation().conversationItems }),
   });
+  if (response.status === 500) {
+    const body = await response.json().catch(() => null);
+    if (body?.code === "invalid_vector_store_id")
+      throw new VectorStoreConfigurationError();
+  }
   if (!response.ok || !response.body) throw new Error("Response unavailable");
 
   const {
@@ -120,11 +132,7 @@ async function runTurn() {
         }
         if (item.type === "function_call") {
           // The server requests one call per turn (parallel_tool_calls: false).
-          if (
-            call ||
-            !item.call_id ||
-            (item.status && item.status !== "completed")
-          ) {
+          if (call || (item.status && item.status !== "completed")) {
             throw new Error("Invalid function call sequence");
           }
           call = item;
@@ -147,6 +155,14 @@ async function runTurn() {
   if (!call) return false;
 
   const { name, call_id } = call;
+  // Reject replayed IDs before a tool can create a second ticket or corrupt history.
+  if (
+    !toolCallId.safeParse(call_id).success ||
+    conversation().conversationItems.some(
+      (item) => "call_id" in item && item.call_id === call_id,
+    )
+  )
+    throw new Error("Invalid or repeated tool call ID");
   if (!isToolName(name)) throw new Error("Unknown tool");
   const parameters = toolSchemas[name].parse(JSON.parse(call.arguments));
   let result: unknown;
@@ -194,11 +210,13 @@ export async function processMessages() {
       }
     }
     throw new Error("Too many tool calls");
-  } catch {
+  } catch (error) {
     useConversationStore.setState({
       suggestedMessage: null,
       error:
-        "Could not generate a suggestion. Check your API configuration or try again.",
+        error instanceof VectorStoreConfigurationError
+          ? "Invalid VECTOR_STORE_ID. Use the vs_ ID from /init_vs or leave it empty to disable file search, then restart the server."
+          : "Could not generate a suggestion. Check your API configuration or try again.",
       chatMessages: conversation().chatMessages.map((item) =>
         item.type === "tool_call" && item.status === "in_progress"
           ? { ...item, status: "failed" }

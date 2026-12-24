@@ -27,6 +27,3 @@ Tool guidance:
 export const INITIAL_MESSAGE = `
 Hi, I'm ${AGENT_NAME}, your support representative. How can I help you today?
 `;
-
-// Set VECTOR_STORE_ID after initializing the demo knowledge base at /init_vs.
-export const VECTOR_STORE_ID = process.env.VECTOR_STORE_ID;

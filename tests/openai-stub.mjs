@@ -38,6 +38,56 @@ function turn(res, body) {
       item: { ...item, id, status: "completed" },
     });
   };
+  if (
+    body.input[0].content === "latest order" &&
+    (prompt === "latest order" || last.type === "function_call_output")
+  ) {
+    const [, history, ids, lookup, order] = body.input;
+    if (!history) {
+      tool({
+        type: "function_call",
+        call_id: id,
+        name: "get_order_history",
+        arguments: '{"user_id":"user123"}',
+      });
+    } else if (
+      history.call_id !== ids?.call_id ||
+      !JSON.parse(ids.output).includes("ORD1007")
+    ) {
+      text("Missing order history.");
+    } else if (!lookup) {
+      tool({
+        type: "function_call",
+        call_id: id,
+        name: "get_order",
+        arguments: '{"order_id":"ORD1007"}',
+      });
+    } else if (
+      lookup.call_id === order?.call_id &&
+      JSON.parse(order.output).id === "ORD1007"
+    ) {
+      text("Found ORD1007.");
+    } else {
+      text("Missing order details.");
+    }
+    emit("response.completed");
+    return res.end();
+  }
+  if (
+    prompt === "repeat ticket" ||
+    (body.input[0].content === "repeat ticket" &&
+      last.type === "function_call_output")
+  ) {
+    tool({
+      type: "function_call",
+      call_id: "call_replayed",
+      name: "create_ticket",
+      arguments:
+        '{"user_id":"u1","order_id":"N/A","type":"other","details":"Help"}',
+    });
+    emit("response.completed");
+    return res.end();
+  }
   if (prompt === "reasoning lookup") {
     const context = { type: "reasoning", id: "rs_test", summary: [] };
     emit("response.output_item.added", {

@@ -272,3 +272,84 @@ for (const [name, ending] of [
     await expect(page.getByText("Send now")).toBeVisible();
   });
 }
+
+test("a delayed second lookup keeps both tool results in the next turn", async ({
+  page,
+}) => {
+  const turns: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/turn_response")) turns.push(request.url());
+  });
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/orders/ORD1007", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const lookup = page.waitForRequest("**/api/orders/ORD1007");
+  await send(page, "latest order");
+  await lookup;
+  try {
+    await expect(page.getByText("Calling get order...")).toBeVisible();
+    expect(turns).toHaveLength(2);
+    await expect(page.getByRole("button", { name: "Send now" })).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.getByText("Found ORD1007.")).toBeVisible();
+  expect(turns).toHaveLength(3);
+});
+
+test("a configuration error gives the agent setup guidance without echoing server data", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/turn_response",
+    (route) =>
+      route.fulfill({
+        status: 500,
+        json: { code: "invalid_vector_store_id", error: "private details" },
+      }),
+    { times: 1 },
+  );
+  await page.goto("/");
+  await send(page, "hi");
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Invalid VECTOR_STORE_ID" });
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("/init_vs");
+  await expect(page.getByText("private details")).toHaveCount(0);
+  await send(page, "hi");
+  await expect(page.getByText("Send now")).toBeVisible();
+  await expect(alert).toHaveCount(0);
+});
+
+test("a replayed call ID cannot create a second ticket or break the next turn", async ({
+  page,
+}) => {
+  let tickets = 0;
+  await page.route("**/api/tickets/create", (route) => {
+    tickets++;
+    return route.continue();
+  });
+  await page.goto("/");
+  await send(page, "repeat ticket");
+  await expect(page.getByText("Tool failed")).toBeVisible();
+  expect(tickets).toBe(1);
+  const recovery = page.waitForRequest("**/api/turn_response");
+  await send(page, "hi");
+  expect((await recovery).postDataJSON().messages).toEqual([
+    { role: "user", content: "repeat ticket" },
+    expect.objectContaining({
+      type: "function_call",
+      call_id: "call_replayed",
+    }),
+    expect.objectContaining({
+      type: "function_call_output",
+      call_id: "call_replayed",
+    }),
+    { role: "user", content: "hi" },
+  ]);
+  await expect(page.getByText("Send now")).toBeVisible();
+});
