@@ -6,6 +6,34 @@ async function send(page: Page, message: string) {
   await input.press("Enter");
 }
 
+for (const sender of ["Agent", "Customer"]) {
+  test(`${sender} typing dots align with the incoming message`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const input = page.getByLabel(`${sender} message`, { exact: true });
+    const message = `Hello from the ${sender}`;
+    await input.fill(message);
+
+    const indicator = page.getByRole("status");
+    await expect(indicator).toHaveText(`${sender} is typing`);
+    const typingX = await indicator.evaluate(
+      (el) => el.getBoundingClientRect().x,
+    );
+    await input.press("Enter");
+    await expect(indicator).toHaveCount(0);
+
+    // The customer pane comes first, followed by the representative's pane.
+    const copies = page.getByText(message, { exact: true });
+    await expect(copies).toHaveCount(2);
+    const incoming = sender === "Agent" ? copies.first() : copies.last();
+    const messageX = await incoming.evaluate(
+      (text) => text.getBoundingClientRect().x,
+    );
+    expect(typingX).toBeCloseTo(messageX, 0);
+  });
+}
+
 test("customer sees only what the representative actually sends", async ({
   page,
 }) => {
