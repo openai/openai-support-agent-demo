@@ -73,6 +73,8 @@ function FunctionCall({ toolCall }: ToolCallProps) {
           <div className="max-h-96 overflow-y-scroll mx-6 p-2 text-xs">
             {toolCall.output ? (
               <JsonBlock value={JSON.parse(toolCall.output)} />
+            ) : toolCall.status === "failed" ? (
+              <div>No result available.</div>
             ) : (
               <div className="text-zinc-500 flex items-center gap-2 py-2">
                 <Clock size={16} /> Waiting for result...

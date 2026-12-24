@@ -181,3 +181,94 @@ test("initialization stops on upload errors and can be retried", async ({
   await init.click();
   await expect(page.getByText("vs_test")).toBeVisible({ timeout: 20000 });
 });
+
+test("the SDK receives completed reasoning alongside tool calls, separate from chat", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await send(page, "reasoning lookup");
+  await expect(page.getByText("Lookup continued.")).toBeVisible();
+  await expect(page.getByText("opaque-test-data")).toHaveCount(0);
+});
+
+for (const [name, ending] of [
+  ["get_order_history", "response.failed"],
+  ["get_order_history", "response.incomplete"],
+  ["get_order_history", "disconnect"],
+  ["cancel_order", "response.failed"],
+  ["create_ticket", "response.incomplete"],
+  ["create_ticket", "duplicate"],
+  ["create_ticket", "incomplete item"],
+  ["constructor", "response.completed"],
+] as const) {
+  test(`${name} with ${ending} cannot execute or leave a pending action`, async ({
+    page,
+  }) => {
+    const actions: string[] = [];
+    await page.route("**/api/{users,orders,tickets}/**", (route) => {
+      actions.push(route.request().url());
+      return route.abort();
+    });
+    const item = {
+      type: "function_call",
+      name,
+      id: "fc_bad",
+      call_id: "call_bad",
+      arguments: JSON.stringify(
+        name === "create_ticket"
+          ? {
+              user_id: "cus_28X44",
+              order_id: "ORD1001",
+              details: "test",
+              type: "other",
+            }
+          : name === "cancel_order"
+            ? { order_id: "ORD1001" }
+            : { user_id: "cus_28X44" },
+      ),
+    };
+    const done = {
+      type: "response.output_item.done",
+      item: {
+        ...item,
+        status: ending === "incomplete item" ? "incomplete" : "completed",
+      },
+    };
+    const events: unknown[] = [
+      {
+        type: "response.output_item.added",
+        item: { ...item, status: "in_progress" },
+      },
+      done,
+    ];
+    if (ending === "duplicate") events.push(done);
+    if (ending !== "disconnect")
+      events.push({
+        type: ending.startsWith("response.") ? ending : "response.completed",
+      });
+    await page.route(
+      "**/api/turn_response",
+      (route) =>
+        route.fulfill({
+          contentType: "application/x-ndjson",
+          body: events.map((event) => JSON.stringify(event)).join("\n"),
+        }),
+      { times: 1 },
+    );
+    await page.goto("/");
+    await send(page, "broken turn");
+    await page.getByRole("button", { name: "Tool failed" }).click();
+    await expect(page.getByText("No result available.")).toBeVisible();
+    expect(actions).toEqual([]);
+    await expect(
+      page.getByRole("button", { name: "Cancel order", exact: true }),
+    ).toHaveCount(0);
+    const recovery = page.waitForRequest("**/api/turn_response");
+    await send(page, "hi");
+    expect((await recovery).postDataJSON().messages).toEqual([
+      { role: "user", content: "broken turn" },
+      { role: "user", content: "hi" },
+    ]);
+    await expect(page.getByText("Send now")).toBeVisible();
+  });
+}

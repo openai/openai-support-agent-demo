@@ -12,6 +12,18 @@ const turn = z.object({
           content: z.string().min(1),
         }),
         z.object({
+          type: z.literal("reasoning"),
+          id: z.string().min(1),
+          summary: z.array(
+            z.object({
+              type: z.literal("summary_text"),
+              text: z.string(),
+            }),
+          ),
+          encrypted_content: z.string().nullish(),
+          status: z.literal("completed").optional(),
+        }),
+        z.object({
           type: z.literal("function_call"),
           name: z.string(),
           arguments: z.string(),
