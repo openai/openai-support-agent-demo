@@ -97,6 +97,8 @@ Note that the functions that are executed are just placeholders and are not actu
 
 ## Customization
 
+The demo uses [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) with medium reasoning effort.
+
 To customize this demo you can:
 
 - Edit prompts, initial message and model in `config/constants.ts`

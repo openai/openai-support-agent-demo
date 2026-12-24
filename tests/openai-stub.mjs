@@ -9,6 +9,8 @@ function respond(res, body) {
 
 function turn(res, body) {
   if (
+    body.model !== "gpt-6.2-sol" ||
+    body.reasoning?.effort !== "medium" ||
     !body.stream ||
     body.parallel_tool_calls ||
     !body.instructions ||

@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     const events = await openai.responses.create(
       {
         model: MODEL,
+        reasoning: { effort: "medium" },
         instructions: DEVELOPER_PROMPT,
         input: parsed.data.messages,
         tools,

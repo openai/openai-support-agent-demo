@@ -1,6 +1,6 @@
 import { AGENT_NAME } from "./demoData";
 
-export const MODEL = "gpt-5.2";
+export const MODEL = "gpt-6.2-sol";
 
 // Developer prompt for the assistant
 export const DEVELOPER_PROMPT = `
