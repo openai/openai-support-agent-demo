@@ -159,3 +159,52 @@ test("rejects incomplete, mismatched and repeated tool pairs before the SDK", as
     expect(await response.json()).toEqual({ error: "Invalid conversation" });
   }
 });
+
+test("direct API requests enforce the same checks as confirmed actions", async ({
+  request,
+}) => {
+  const invalid = [
+    ["orders/ORD1001/create_refund", { amount: -12, reason: "damaged" }],
+    ["orders/ORD1001/create_refund", { amount: 12, reason: "  " }],
+    [
+      "orders/ORD1001/create_refund",
+      { amount: 12, reason: "damaged", order_id: "ORD1002" },
+    ],
+    ["orders/ORD1001/create_return", { product_ids: [] }],
+    ["orders/ORD1002/send_replacement", {}],
+    ["orders/bad%20id/cancel", {}],
+    ["users/u1/reset_password", { user_id: "another" }],
+    ["users/u1/update_info", { info: { field: "admin", value: "true" } }],
+    ["tickets/create", { user_id: "u1", type: "unsupported", details: "help" }],
+    ["complaints/create", { user_id: "u1", type: "other", details: "  " }],
+    [
+      "tickets/create",
+      { user_id: "u1", type: "other", details: "help", order_id: "../oops" },
+    ],
+    ["vouchers/create", { user_id: "u1", amount: 0, reason: "delay" }],
+    ["vouchers/create", { user_id: "u1", amount: "12", reason: "delay" }],
+    ["vouchers/create", "{"],
+    ["orders/ORD1001/cancel", "null"],
+    ["users/u1/reset_password", []],
+  ] as const;
+  for (const [path, data] of invalid) {
+    const response = await request.post(`/api/${path}`, { data });
+    expect(response.status(), path).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Invalid action parameters",
+    });
+  }
+});
+
+test("tickets without a related order accept N/A and normalize the details", async ({
+  request,
+}) => {
+  const response = await request.post("/api/tickets/create", {
+    data: { user_id: "u1", type: "other", details: " help ", order_id: "N/A" },
+  });
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({
+    details: "help",
+    order_id: "N/A",
+  });
+});

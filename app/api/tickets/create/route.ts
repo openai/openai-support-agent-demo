@@ -1,18 +1,15 @@
+import { toolSchemas } from "@/config/tools-list";
+import { invalidAction, readAction } from "@/lib/action-request";
+
+const schema = toolSchemas.create_ticket.partial({ order_id: true });
 export async function POST(request: Request) {
-  try {
-    const { user_id, type, details, order_id } = await request.json();
-    // Simulate ticket creation
-    return new Response(
-      JSON.stringify({
-        message: `Ticket created for user ${user_id}`,
-        type,
-        details,
-        order_id,
-      }),
-      { status: 200 },
-    );
-  } catch (error) {
-    console.error("Error creating ticket:", error);
-    return new Response("Error creating ticket", { status: 500 });
-  }
+  const action = await readAction(request, schema);
+  if (!action) return invalidAction();
+  const { user_id, type, details, order_id } = action;
+  return Response.json({
+    message: `Ticket created for user ${user_id}`,
+    type,
+    details,
+    order_id,
+  });
 }

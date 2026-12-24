@@ -1,17 +1,16 @@
+import { toolSchemas } from "@/config/tools-list";
+import { invalidAction, readAction } from "@/lib/action-request";
+
 export async function POST(
-  _request: Request,
-  context: { params: Promise<{ order_id: string }> },
+  request: Request,
+  { params }: { params: Promise<{ order_id: string }> },
 ) {
-  try {
-    const { params } = context;
-    const { order_id } = await params;
-    // Simulate order cancellation
-    return new Response(
-      JSON.stringify({ message: `Order ${order_id} cancelled successfully` }),
-      { status: 200 },
-    );
-  } catch (error) {
-    console.error("Error cancelling order:", error);
-    return new Response("Error cancelling order", { status: 500 });
-  }
+  const action = await readAction(
+    request,
+    toolSchemas.cancel_order,
+    await params,
+  );
+  if (!action) return invalidAction();
+  const { order_id } = action;
+  return Response.json({ message: `Order ${order_id} cancelled successfully` });
 }
