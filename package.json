@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
     "@types/node": "^26.6.12",
@@ -42,7 +42,7 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "tailwindcss-animate": "^1.0.7",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "type": "module",
   "engines": {
