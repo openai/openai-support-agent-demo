@@ -209,21 +209,16 @@ function turn(res: ServerResponse, body: ResponseCreateParamsStreaming) {
     last.type === "function_call_output" &&
     typeof last.output === "string"
   ) {
-    if (JSON.parse(last.output).error === "Order not found") {
+    const output = JSON.parse(last.output);
+    if (output.error === "Order not found") {
       text("Can you check the order ID?");
+    } else if (output.status === "approved") {
+      text(output.result.message);
+    } else if (output.status === "pending_approval") {
+      text("Waiting for confirmation.");
     } else {
-      text(
-        last.output.includes("ORD1001")
-          ? "Your order history is ready."
-          : "Waiting for confirmation.",
-      );
+      text("Your order history is ready.");
     }
-  } else if (
-    "role" in last &&
-    last.role === "assistant" &&
-    typeof prompt === "string"
-  ) {
-    text(JSON.parse(prompt).result.message);
   } else if (prompt === "follow up") {
     text(JSON.stringify(body.input));
   } else {
@@ -251,9 +246,15 @@ createServer(async (req, res) => {
     req.url === "/v1/vector_stores/vs_test"
   )
     return respond(res, { id: "vs_test" });
+  if (req.url === "/v1/vector_stores/vs_test/files?after=file_first")
+    return respond(res, { data: [{ id: "file_test" }], has_more: false });
   if (req.url === "/v1/vector_stores/vs_test/files") {
     if (req.method === "GET")
-      return respond(res, { data: [], has_more: false });
+      return respond(res, {
+        data: [{ id: "file_first" }],
+        last_id: "file_first",
+        has_more: true,
+      });
     return respond(res, { id: JSON.parse(raw).file_id, status: "in_progress" });
   }
   if (req.url === "/v1/vector_stores/vs_test/files/file_test")

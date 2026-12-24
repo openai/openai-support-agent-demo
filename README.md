@@ -72,6 +72,8 @@ Example questions:
 When an answer is generated, it will be displayed as a suggested response for the customer support representative.
 In the agent view, you can edit the message or send it as is.
 
+Sending a reply leaves suggested actions pending. To run one, open the action, review or edit its values, and click **Confirm**. The agent can expand the approved action to check the submitted values and result, even if the next draft fails. The customer sees only the messages the agent sends.
+
 You can also click on the "Relevant articles" to see the corresponding articles in the knowledge base or FAQ.
 
 You can then continue the conversation as the user.

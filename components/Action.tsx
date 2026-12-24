@@ -43,15 +43,34 @@ export default function Action({
           return [key, typeof value === "string" ? field : JSON.parse(field)];
         }),
       );
-      const result = await executeTool(functionName, edited);
+      // The proposal already has a pending result. Record the representative's
+      // execution separately, including any edits and the actual tool result.
+      const call_id = `call_${crypto.randomUUID()}`;
+      const { parameters: approved, result } = await executeTool(
+        functionName,
+        edited,
+      );
       const state = useConversationStore.getState();
-      state.addConversationItem({
-        role: "assistant",
-        content: JSON.stringify({
-          action: functionName,
-          parameters: edited,
-          result,
-        }),
+      const output = JSON.stringify({ status: "approved", result });
+      state.setConversationItems([
+        ...state.conversationItems,
+        {
+          type: "function_call",
+          name: functionName,
+          call_id,
+          arguments: JSON.stringify(approved),
+        },
+        { type: "function_call_output", call_id, output },
+      ]);
+      // The representative still needs the receipt if drafting the reply fails.
+      state.addChatMessage({
+        type: "tool_call",
+        tool_type: "function_call",
+        id: call_id,
+        name: functionName,
+        status: "approved",
+        parsedArguments: approved,
+        output,
       });
       state.removeRecommendedAction(functionName);
       setOpen(false);
