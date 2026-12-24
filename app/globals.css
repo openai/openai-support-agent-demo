@@ -112,3 +112,15 @@
     @apply bg-background text-foreground;
   }
 }
+
+.language-json .property {
+  color: #c92c2c;
+}
+
+.language-json .string {
+  color: #247909;
+}
+
+.language-json :is(.boolean, .number, .null) {
+  color: #116b89;
+}
