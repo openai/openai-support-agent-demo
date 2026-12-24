@@ -314,11 +314,13 @@ test("a configuration error gives the agent setup guidance without echoing serve
   );
   await page.goto("/");
   await send(page, "hi");
-  await expect(page.getByRole("alert")).toContainText(
-    "Invalid VECTOR_STORE_ID",
-  );
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Invalid VECTOR_STORE_ID" });
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("/init_vs");
   await expect(page.getByText("private details")).toHaveCount(0);
   await send(page, "hi");
   await expect(page.getByText("Send now")).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
 });
