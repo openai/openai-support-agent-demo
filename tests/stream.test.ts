@@ -48,4 +48,16 @@ test("leaving a stream early releases the upstream reader", async () => {
     break;
   }
   assert.equal(cancelled, true);
+  assert.equal(body.locked, false);
+});
+
+test("a failed read releases the reader and preserves the error", async () => {
+  const error = new Error("read failed");
+  const body = new ReadableStream<Uint8Array>({
+    pull() {
+      throw error;
+    },
+  });
+  await assert.rejects(Array.fromAsync(readEvents(body)), error);
+  assert.equal(body.locked, false);
 });

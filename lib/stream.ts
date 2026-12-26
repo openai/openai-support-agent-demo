@@ -20,6 +20,8 @@ export async function* readEvents(body: ReadableStream<Uint8Array>) {
     }
     if (pending.trim()) yield JSON.parse(pending);
   } finally {
-    await reader.cancel();
+    const cancellation = reader.cancel();
+    reader.releaseLock();
+    await cancellation;
   }
 }
